@@ -107,7 +107,7 @@ Your data lives outside the project folder, so deleting the folder or the app do
 
 - **Your data and backups:** `rm -rf ~/.job-application-tracker` (or the folder you set in `JOB_TRACKER_DIR`).
 - **The installed app:** on a Mac, drag **Job Application Tracker** out of Applications. On Windows, uninstall it from **Settings > Apps**.
-- **The app's leftover files:** on a Mac, `~/Library/Application Support/Job Application Tracker`. On Windows, `%APPDATA%\Job Application Tracker`. If you used a version before 1.2, this folder also holds the old SQLite database. If you ran `npm run desktop`, also delete the `job-application-tracker` folder next to it.
+- **The app's leftover files:** on a Mac, `~/Library/Application Support/Job Application Tracker`. On Windows, `%APPDATA%\Job Application Tracker` or `%APPDATA%\job-application-tracker`. If you used a version before 1.2, this folder also holds the old SQLite database. If you ran `npm run desktop`, also delete the `job-application-tracker` folder next to it.
 - **The skill:** `rm -rf ~/.claude/skills/job-application-tracker` (for Claude Code).
 
 ## For developers
