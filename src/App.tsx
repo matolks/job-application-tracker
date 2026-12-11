@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ExternalLink,
   FolderOpen,
+  Info,
   Pencil,
   Plus,
   RotateCcw,
@@ -11,6 +12,7 @@ import {
   Settings,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import "./App.css";
 
@@ -69,6 +71,8 @@ function App() {
   const [applications, setApplications] = useState<JobApplication[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [storageMessage, setStorageMessage] = useState("");
+  // Problems stay until dismissed; plain updates fade on their own.
+  const isWarning = /could not|moved to|redo/i.test(storageMessage);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [newLink, setNewLink] = useState("");
@@ -120,9 +124,15 @@ function App() {
   }, [applyStoredState]);
 
   useEffect(() => {
+    if (!storageMessage || isWarning) return;
+    const timer = setTimeout(() => setStorageMessage(""), 8000);
+    return () => clearTimeout(timer);
+  }, [storageMessage, isWarning]);
+
+  useEffect(() => {
     return window.appStorage.onExternalChange((state) => {
       if ((state.revision ?? 0) <= revisionRef.current) return;
-      applyStoredState(state, "Applications were updated outside the app.");
+      applyStoredState(state, "Updated outside the app");
     });
   }, [applyStoredState]);
 
@@ -354,16 +364,34 @@ function App() {
           ))}
         </nav>
         <div className="top-actions">
+          {storageMessage && (
+            <div
+              className={`header-notice${isWarning ? " header-notice--warning" : ""}`}
+              role="status"
+              title={storageMessage}
+            >
+              <Info size={15} strokeWidth={2.4} aria-hidden />
+              <span className="header-notice-text">{storageMessage}</span>
+              <button
+                className="header-notice-close"
+                onClick={() => setStorageMessage("")}
+                aria-label="Dismiss message"
+                title="Dismiss"
+              >
+                <X size={14} strokeWidth={2.6} />
+              </button>
+            </div>
+          )}
           <label className="search-box" aria-label="Search companies">
             <Search size={16} strokeWidth={2.5} aria-hidden />
             <input
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search company, title, location…"
+              placeholder="Search…"
             />
           </label>
           <button
-            className="icon-button"
+            className="icon-button icon-button--primary"
             onClick={() => setIsAddOpen(true)}
             aria-label="Add application"
             title="Add application"
@@ -380,8 +408,6 @@ function App() {
           </button>
         </div>
       </header>
-
-      {storageMessage && <div className="storage-message">{storageMessage}</div>}
 
       <section>
         <div className="table-header table-grid">

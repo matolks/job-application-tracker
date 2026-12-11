@@ -16,6 +16,10 @@ const RENDERER_DIST = path.join(__dirname, "../dist");
 // `npm run desktop` loads the dev server instead, for live reloading.
 const useBuiltRenderer = app.isPackaged || process.argv.includes("--built");
 
+// The app icon. The installed app gets it from electron-builder; when run
+// from the project folder, it's set here for the window and the Dock.
+const ICON_PATH = path.join(__dirname, "../build/icon.png");
+
 let mainWindow = null;
 const store = createStore();
 let lastOwnRevision = null;
@@ -108,7 +112,7 @@ async function createWindow() {
     width: 1200,
     height: 800,
     show: false,
-    icon: path.join(__dirname, "../build/icon.png"),
+    icon: fs.existsSync(ICON_PATH) ? ICON_PATH : undefined,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -223,6 +227,9 @@ ipcMain.handle("app-state:clear-old-backups", async (event) => {
 });
 
 app.whenReady().then(async () => {
+  if (!app.isPackaged && process.platform === "darwin" && fs.existsSync(ICON_PATH)) {
+    app.dock?.setIcon(ICON_PATH);
+  }
   await migrateLegacyData();
   watchDataFile();
   await createWindow();
