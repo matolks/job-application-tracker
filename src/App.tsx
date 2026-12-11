@@ -28,7 +28,7 @@ import {
 import { Combobox } from "./Combobox";
 import { CompanyLogo } from "./CompanyLogo";
 import { DetailsFields } from "./DetailsFields";
-import { ResumesPanel, SearchRulesPanel } from "./SearchSettings";
+import { SearchRulesPanel } from "./SearchSettings";
 import {
   cleanDetails,
   detailsFrom,
@@ -55,11 +55,10 @@ const EMPTY_APP_STATE: PersistedAppState = { version: 2, applications: [] };
 const NO_LOCATION = "No location";
 const ALL_LOCATIONS = "";
 
-type SettingsTab = "general" | "search" | "resumes";
+type SettingsTab = "general" | "search";
 const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
   { id: "general", label: "General" },
   { id: "search", label: "Job search" },
-  { id: "resumes", label: "Resumes" },
 ];
 
 // The standard spelling, so "nyc" and "New York, NY" land in one group.
@@ -540,7 +539,7 @@ function App() {
   async function handleResetApplications() {
     if (
       !window.confirm(
-        `Delete all ${applications.length} applications? A backup is saved first, so you can restore it from Settings. Your job search rules and resumes aren't touched.`,
+        `Delete all ${applications.length} applications? A backup is saved first, so you can restore it from Settings. Your job search rules aren't touched.`,
       )
     ) {
       return;
@@ -1005,10 +1004,7 @@ function App() {
           role="dialog"
           aria-labelledby="settings-modal-title"
         >
-          <section
-            className={`modal settings-modal${settingsTab === "general" ? "" : " settings-modal--wide"}`}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
+          <section className="modal settings-modal" onMouseDown={(e) => e.stopPropagation()}>
             <div className="settings-head">
               <h2 id="settings-modal-title">Settings</h2>
               <button className="icon-button icon-button--plain" onClick={closeSettings} aria-label="Close" title="Close">
@@ -1028,62 +1024,61 @@ function App() {
                 </button>
               ))}
             </nav>
-            {/* Every tab stays mounted, so unsaved search edits survive a tab switch. */}
-            <div hidden={settingsTab !== "search"}>
-              <SearchRulesPanel onDirtyChange={handleSearchDirty} />
-            </div>
-            <div hidden={settingsTab !== "resumes"}>
-              <ResumesPanel />
-            </div>
-            <div className="settings-general" hidden={settingsTab !== "general"}>
-              <p className="settings-copy">
-                Your applications, job search rules and resumes are saved on this computer, in the
-                .job-application-tracker folder in your home folder. The skills use the same files. A
-                backup is made automatically before every change.
-              </p>
-              <label className="setting-toggle">
-                <input
-                  type="checkbox"
-                  checked={showLogos}
-                  onChange={(e) => handleToggleLogos(e.target.checked)}
-                />
-                <span>
-                  <strong>Show company logos</strong>
-                  <span className="setting-toggle-note">
-                    Gets each company's icon from Google's icon service by its website name, like
-                    stripe.com, and keeps a copy on this computer. Nothing else is sent.
-                  </span>
-                </span>
-              </label>
-              <div className="settings-action-list">
-                <button onClick={handleExportBackup}>
-                  <Save size={16} />
-                  Export backup
-                </button>
-                <button onClick={handleImportBackup}>
-                  <Upload size={16} />
-                  Import backup
-                </button>
-                <button onClick={handleRestoreLatestBackup}>
-                  <RotateCcw size={16} />
-                  Restore latest automatic backup
-                </button>
-                <button onClick={handleOpenBackupFolder}>
-                  <FolderOpen size={16} />
-                  Open backup folder
-                </button>
-                <button onClick={handleClearOldBackups}>
-                  <Trash2 size={16} />
-                  Clear old backups
-                </button>
+            <div className="settings-body">
+              {/* Every tab stays mounted, so unsaved search edits survive a tab switch. */}
+              <div hidden={settingsTab !== "search"}>
+                <SearchRulesPanel onDirtyChange={handleSearchDirty} />
               </div>
-              <div className="modal-actions split-actions">
-                <button className="danger-button" onClick={handleResetApplications}>
-                  Reset applications
-                </button>
-                <button className="secondary-button" onClick={closeSettings}>
-                  Close
-                </button>
+              <div className="settings-general" hidden={settingsTab !== "general"}>
+                <p className="settings-copy">
+                  Your applications and job search rules are saved on this computer, in the
+                  .job-application-tracker folder in your home folder. The skills use the same files. A
+                  backup is made automatically before every change.
+                </p>
+                <label className="setting-toggle">
+                  <input
+                    type="checkbox"
+                    checked={showLogos}
+                    onChange={(e) => handleToggleLogos(e.target.checked)}
+                  />
+                  <span>
+                    <strong>Show company logos</strong>
+                    <span className="setting-toggle-note">
+                      Gets each company's icon from Google's icon service by its website name, like
+                      stripe.com, and keeps a copy on this computer. Nothing else is sent.
+                    </span>
+                  </span>
+                </label>
+                <div className="settings-action-list">
+                  <button onClick={handleExportBackup}>
+                    <Save size={16} />
+                    Export backup
+                  </button>
+                  <button onClick={handleImportBackup}>
+                    <Upload size={16} />
+                    Import backup
+                  </button>
+                  <button onClick={handleRestoreLatestBackup}>
+                    <RotateCcw size={16} />
+                    Restore latest automatic backup
+                  </button>
+                  <button onClick={handleOpenBackupFolder}>
+                    <FolderOpen size={16} />
+                    Open backup folder
+                  </button>
+                  <button onClick={handleClearOldBackups}>
+                    <Trash2 size={16} />
+                    Clear old backups
+                  </button>
+                </div>
+                <div className="modal-actions split-actions">
+                  <button className="danger-button" onClick={handleResetApplications}>
+                    Reset applications
+                  </button>
+                  <button className="secondary-button" onClick={closeSettings}>
+                    Close
+                  </button>
+                </div>
               </div>
             </div>
           </section>

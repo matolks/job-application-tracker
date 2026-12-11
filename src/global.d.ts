@@ -1,6 +1,5 @@
 import type {
   PersistedAppState,
-  Resume,
   SearchCallResult,
   SearchProfileForm,
   SearchProfileState,
@@ -44,13 +43,6 @@ declare global {
         restorePreviousProfile: () => Promise<
           SearchCallResult<{ restored: boolean; profile: SearchProfileState }>
         >;
-        listResumes: () => Promise<Resume[]>;
-        addResumes: () => Promise<{ added: string[]; errors: string[]; resumes: Resume[] }>;
-        renameResume: (id: string, label: string) => Promise<SearchCallResult<{ resumes: Resume[] }>>;
-        setDefaultResume: (id: string) => Promise<SearchCallResult<{ resumes: Resume[] }>>;
-        removeResume: (id: string) => Promise<SearchCallResult<{ resumes: Resume[] }>>;
-        openResume: (id: string) => Promise<SearchCallResult<{ opened: boolean; error?: string }>>;
-        openResumesFolder: () => Promise<{ opened: boolean; error?: string }>;
         onProfileChange: (callback: () => void) => () => void;
       };
       onExternalChange: (callback: (state: PersistedAppState) => void) => () => void;

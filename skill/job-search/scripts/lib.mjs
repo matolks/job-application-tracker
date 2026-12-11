@@ -81,6 +81,8 @@ export function normalizeProfile(raw) {
     },
     maxAgeDays: Number.isFinite(p.maxAgeDays) ? p.maxAgeDays : 30,
     includeInternships: p.includeInternships === true,
+    // Co-ops are on unless turned off: they're often open to new grads.
+    includeCoops: p.includeCoops !== false,
   };
   if (!profile.roles.titles.length && !profile.roles.keywords.length) {
     problems.push("roles.titles or roles.keywords needs at least one entry.");
@@ -121,6 +123,7 @@ export const SET_FIELDS = {
   "experience.keepReachIfScore": "number",
   maxAgeDays: "number",
   includeInternships: "boolean",
+  includeCoops: "boolean",
 };
 
 function getPath(obj, dotted) {
@@ -306,6 +309,15 @@ export function buildQueries(profile) {
     source: "Company site",
     query: `${ats} (${ENTRY_TERMS.join(" OR ")})${keywords.length ? ` (${keywords.join(" OR ")})` : ""}${whereClause}`,
   });
+  if (profile.includeCoops) {
+    queries.push({
+      site: "Company job boards, co-ops",
+      source: "Company site",
+      query: `${ats} ("co-op" OR coop)${keywords.length ? ` (${keywords.join(" OR ")})` : ""}${whereClause}`,
+    });
+  }
+  // Companies you want get a search of their own on top of the others.
+  // They never narrow the search; only companies.skip removes anyone.
   for (const name of profile.companies.include) {
     queries.push({
       site: `${name} careers`,
@@ -596,11 +608,13 @@ export function parseExperience(text) {
 const SENIOR_TITLE = /\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|vp|vice president|chief|architect|distinguished|fellow|expert)\b/i;
 const HIGH_LEVEL = /\b(iii|iv|v|vi)\b|\b(engineer|developer|swe|sde)\s*(3|4|5|6)\b|\blevel\s*(3|4|5|6)\b|\b(l|e|ic)[4-9]\b/i;
 const MID_LEVEL = /\b(ii)\b|\b(engineer|developer|swe|sde)\s*2\b|\blevel\s*2\b/i;
-const INTERN_TITLE = /\b(intern|internship|co-?op|summer 20\d\d)\b/i;
+const COOP_TITLE = /\bco-?ops?\b/i;
+const INTERN_TITLE = /\b(intern|internship|summer 20\d\d)\b/i;
 const ENTRY_TITLE = /\b(new grad(uate)?|graduate|entry[- ]level|junior|jr\.?|early[- ]career|university|associate|apprentice|residency|rotational)\b|\s(i|1)\s*$|\blevel\s*1\b/i;
 
 export function titleLevel(title) {
   const t = String(title ?? "");
+  if (COOP_TITLE.test(t)) return "coop";
   if (INTERN_TITLE.test(t)) return "intern";
   if (SENIOR_TITLE.test(t)) return "senior";
   if (HIGH_LEVEL.test(t)) return "high";
@@ -747,6 +761,7 @@ export function scoreJob(job, profile, { today } = {}) {
   if (level === "senior") drops.push("senior, staff or lead title");
   if (level === "high") drops.push("level III or higher title");
   if (level === "intern" && !profile.includeInternships) drops.push("internship");
+  if (level === "coop" && !profile.includeCoops) drops.push("co-op");
 
   const match = titleMatch(title, profile);
   if (!match) drops.push("title isn't one of your target roles");

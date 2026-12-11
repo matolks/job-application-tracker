@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createStore, legacySqlitePaths } from "../core/store.js";
-import { RESUME_EXTENSIONS, SearchFilesError, applyProfileForm, blankProfile, createSearchFiles, profileForm } from "../core/search-files.js";
+import { SearchFilesError, applyProfileForm, blankProfile, createSearchFiles, profileForm } from "../core/search-files.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -258,8 +258,8 @@ ipcMain.handle("settings:set", (event, changes) => {
   return next;
 });
 
-// Search settings: the job search profile and saved resumes, shared with the
-// job-search skill. See core/search-files.js.
+// Search settings: the job search profile, shared with the job-search skill.
+// See core/search-files.js.
 
 function searchProfileForRenderer() {
   const current = searchFiles.readProfile();
@@ -281,12 +281,6 @@ async function searchCall(fn) {
     if (!(error instanceof SearchFilesError)) throw error;
     return { ok: false, code: error.code, message: error.message };
   }
-}
-
-const RESUME_ID = /^[a-z0-9-]{1,64}$/;
-function checkResumeId(id) {
-  if (typeof id !== "string" || !RESUME_ID.test(id)) throw new TypeError("Invalid resume id.");
-  return id;
 }
 
 ipcMain.handle("search:get-profile", (event) => {
@@ -333,71 +327,6 @@ ipcMain.handle("search:restore-previous-profile", (event) => {
     const restored = searchFiles.restorePreviousProfile();
     return { restored: Boolean(restored), profile: searchProfileForRenderer() };
   });
-});
-
-ipcMain.handle("search:list-resumes", (event) => {
-  assertTrustedSender(event);
-  return searchFiles.listResumes();
-});
-
-ipcMain.handle("search:add-resumes", async (event) => {
-  assertTrustedSender(event);
-  const result = await dialog.showOpenDialog(mainWindow, {
-    title: "Add resumes",
-    properties: ["openFile", "multiSelections"],
-    filters: [{ name: "Resumes", extensions: RESUME_EXTENSIONS.map((e) => e.slice(1)) }],
-  });
-  if (result.canceled) return { added: [], errors: [], resumes: searchFiles.listResumes() };
-  const added = [];
-  const errors = [];
-  for (const file of result.filePaths) {
-    try {
-      added.push(searchFiles.addResume(file).label);
-    } catch (error) {
-      if (!(error instanceof SearchFilesError)) throw error;
-      errors.push(error.message);
-    }
-  }
-  return { added, errors, resumes: searchFiles.listResumes() };
-});
-
-ipcMain.handle("search:rename-resume", (event, id, label) => {
-  assertTrustedSender(event);
-  return searchCall(() => {
-    searchFiles.renameResume(checkResumeId(id), typeof label === "string" ? label : "");
-    return { resumes: searchFiles.listResumes() };
-  });
-});
-
-ipcMain.handle("search:set-default-resume", (event, id) => {
-  assertTrustedSender(event);
-  return searchCall(() => {
-    searchFiles.setDefaultResume(checkResumeId(id));
-    return { resumes: searchFiles.listResumes() };
-  });
-});
-
-ipcMain.handle("search:remove-resume", (event, id) => {
-  assertTrustedSender(event);
-  return searchCall(() => {
-    searchFiles.removeResume(checkResumeId(id));
-    return { resumes: searchFiles.listResumes() };
-  });
-});
-
-ipcMain.handle("search:open-resume", (event, id) => {
-  assertTrustedSender(event);
-  return searchCall(async () => {
-    const error = await shell.openPath(searchFiles.resumePath(checkResumeId(id)));
-    return error ? { opened: false, error } : { opened: true };
-  });
-});
-
-ipcMain.handle("search:open-resumes-folder", async (event) => {
-  assertTrustedSender(event);
-  fs.mkdirSync(searchFiles.resumesDir, { recursive: true });
-  const error = await shell.openPath(searchFiles.resumesDir);
-  return { opened: error === "", error: error || undefined };
 });
 
 ipcMain.handle("app-state:open-external", async (event, url) => {
