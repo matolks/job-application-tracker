@@ -23,5 +23,6 @@
     "watch": []
   },
   "maxAgeDays": 30,
-  "includeInternships": false
+  "includeInternships": false,
+  "includeCoops": true
 }

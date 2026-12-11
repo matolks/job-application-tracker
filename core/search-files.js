@@ -1,5 +1,5 @@
-// The job search profile and the saved resumes, read and written by the
-// desktop app's Settings and by the job-search skill. Both live next to the
+// The job search profile and the saved resumes. The desktop app's Settings
+// edits the profile; the job-search skill reads and writes both. Both live next to the
 // applications file, in ~/.job-application-tracker (or $JOB_TRACKER_DIR):
 //
 //   search-profile.json            what the job search looks for
@@ -56,6 +56,7 @@ export function blankProfile() {
     companies: { include: [], skip: [], watch: [] },
     maxAgeDays: 30,
     includeInternships: false,
+    includeCoops: true,
   };
 }
 
@@ -101,6 +102,7 @@ export function profileForm(raw) {
   form.experience = { years: Number.isFinite(years) && years >= 0 ? years : 0 };
   form.maxAgeDays = Number.isFinite(p.maxAgeDays) && p.maxAgeDays > 0 ? p.maxAgeDays : 30;
   form.includeInternships = p.includeInternships === true;
+  form.includeCoops = p.includeCoops !== false;
   form.about = typeof p.about === "string" ? p.about : "";
   form.companies.watch = (Array.isArray(p.companies?.watch) ? p.companies.watch : [])
     .filter((w) => w && typeof w.slug === "string" && typeof w.ats === "string")
@@ -137,6 +139,7 @@ export function applyProfileForm(raw, form) {
     next.maxAgeDays = days;
   }
   if (form.includeInternships !== undefined) next.includeInternships = form.includeInternships === true;
+  if (form.includeCoops !== undefined) next.includeCoops = form.includeCoops !== false;
   if (typeof form.about === "string") next.about = form.about.trim().slice(0, 500);
   if (Array.isArray(form.companies?.watch)) {
     const keep = new Set(form.companies.watch.map(watchKey));

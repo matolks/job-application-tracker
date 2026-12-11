@@ -75,6 +75,7 @@ export type SearchProfileForm = {
   experience: { years: number };
   maxAgeDays: number;
   includeInternships: boolean;
+  includeCoops: boolean;
   about: string;
 };
 
@@ -88,16 +89,6 @@ export type SearchProfileState = {
   previousExists: boolean;
   form: SearchProfileForm | null;
   path: string;
-};
-
-export type Resume = {
-  id: string;
-  file: string;
-  label: string;
-  addedAt: string;
-  isDefault: boolean;
-  path: string;
-  size: number;
 };
 
 export type SearchCallResult<T> = ({ ok: true } & T) | { ok: false; code: string; message: string };

@@ -278,3 +278,11 @@ test("the skill's profile edits make the same backups as the app", () => {
 test("the skill's copy of search-files is up to date", () => {
   execFileSync(process.execPath, [path.join(root, "scripts", "build-skill.mjs"), "--check"], { encoding: "utf8" });
 });
+
+test("settings turn co-ops on or off and leave them on by default", () => {
+  assert.equal(profileForm(raw).includeCoops, true);
+  assert.equal(blankProfile().includeCoops, true);
+  const off = applyProfileForm(raw, { ...profileForm(raw), includeCoops: false });
+  assert.equal(off.includeCoops, false);
+  assert.equal(profileForm(off).includeCoops, false);
+});

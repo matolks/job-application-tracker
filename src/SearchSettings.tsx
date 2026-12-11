@@ -1,10 +1,11 @@
-// The Job search and Resumes tabs in Settings. Both edit files the
-// job-search skill reads: search-profile.json and the resumes folder, next
-// to the applications file. See core/search-files.js.
+// The Job search tab in Settings. It edits search-profile.json, the file the
+// job-search skill reads, next to the applications file. See
+// core/search-files.js. Building the profile from a resume is the skill's
+// job, since this app has no AI.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, FileText, FolderOpen, Plus, RotateCcw, Trash2, Upload, X } from "lucide-react";
-import type { Resume, SearchProfileForm, SearchProfileState, WatchedBoard } from "./types";
+import { Plus, RotateCcw, Upload, X } from "lucide-react";
+import type { SearchProfileForm, SearchProfileState, WatchedBoard } from "./types";
 
 // Splits pasted or typed text into entries. Commas and new lines separate
 // them, except a comma before a US state code, as in "Austin, TX".
@@ -349,13 +350,14 @@ export function SearchRulesPanel({ onDirtyChange }: SearchRulesPanelProps) {
         <legend>Companies</legend>
         <ChipList
           label="Companies you want"
-          hint="Rank higher and get their own search."
+          hint="Ranked higher and searched on their own too. Jobs at other companies still show."
           values={draft.companies.include}
           onChange={(v) => set((f) => (f.companies.include = v))}
           placeholder="e.g. Formlabs"
         />
         <ChipList
           label="Never show"
+          hint="The only companies the search leaves out."
           values={draft.companies.skip}
           onChange={(v) => set((f) => (f.companies.skip = v))}
           placeholder="e.g. a company to skip"
@@ -420,6 +422,14 @@ export function SearchRulesPanel({ onDirtyChange }: SearchRulesPanelProps) {
           />
           Include internships
         </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={draft.includeCoops}
+            onChange={(e) => set((f) => (f.includeCoops = e.target.checked))}
+          />
+          Include co-ops
+        </label>
       </fieldset>
 
       {notice}
@@ -445,190 +455,6 @@ export function SearchRulesPanel({ onDirtyChange }: SearchRulesPanelProps) {
           )}
           <button className="primary-button" onClick={handleSave} disabled={!dirty || busy}>
             Save search rules
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function fileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function addedOn(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
-
-function ResumeLabel({ resume, onRename }: { resume: Resume; onRename: (label: string) => void }) {
-  const [text, setText] = useState(resume.label);
-  const commit = () => {
-    if (text.trim() !== resume.label) onRename(text);
-  };
-  return (
-    <input
-      type="text"
-      className="resume-label"
-      value={text}
-      aria-label={`Name for ${resume.file}`}
-      title="What this resume is for, like Applied AI"
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          setText(resume.label);
-        }
-      }}
-    />
-  );
-}
-
-export function ResumesPanel() {
-  const [resumes, setResumes] = useState<Resume[] | null>(null);
-  const [message, setMessage] = useState("");
-  const [isError, setIsError] = useState(false);
-
-  const say = (text: string, error = false) => {
-    setMessage(text);
-    setIsError(error);
-  };
-
-  useEffect(() => {
-    window.appStorage.search
-      .listResumes()
-      .then(setResumes)
-      .catch((error) => {
-        console.error(error);
-        setResumes([]);
-        setMessage("Could not read the resumes folder.");
-        setIsError(true);
-      });
-  }, []);
-
-  async function handleAdd() {
-    const result = await window.appStorage.search.addResumes();
-    setResumes(result.resumes);
-    if (result.errors.length) say(result.errors.join(" "), true);
-    else if (result.added.length) say(`Added ${result.added.join(", ")}.`);
-  }
-
-  async function run(call: Promise<{ ok: true; resumes: Resume[] } | { ok: false; message: string }>, done?: string) {
-    const result = await call;
-    if (result.ok) {
-      setResumes(result.resumes);
-      say(done ?? "");
-    } else {
-      say(result.message, true);
-      setResumes(await window.appStorage.search.listResumes());
-    }
-  }
-
-  async function handleRemove(resume: Resume) {
-    if (
-      !window.confirm(
-        `Remove ${resume.label}? This deletes the copy in the resumes folder. The file you added it from isn't touched.`,
-      )
-    ) {
-      return;
-    }
-    await run(window.appStorage.search.removeResume(resume.id), `Removed ${resume.label}.`);
-  }
-
-  async function handleOpen(resume: Resume) {
-    const result = await window.appStorage.search.openResume(resume.id);
-    if (!result.ok) say(result.message, true);
-    else if (!result.opened) say(result.error ?? "Could not open the resume.", true);
-  }
-
-  async function handleOpenFolder() {
-    const result = await window.appStorage.search.openResumesFolder();
-    if (!result.opened) say(result.error ?? "Could not open the resumes folder.", true);
-  }
-
-  if (!resumes) return <p className="settings-copy">Loading…</p>;
-
-  return (
-    <div className="search-panel">
-      <p className="settings-copy">
-        Copies of your resumes, kept with your search settings. The job search skill builds your
-        search rules from the default one, or from whichever you name, like "use my AI resume".
-        Name each one for the roles it targets.
-      </p>
-
-      {resumes.length ? (
-        <ul className="resume-list">
-          {resumes.map((resume) => (
-            <li key={resume.id} className={`resume-row${resume.isDefault ? " resume-row--default" : ""}`}>
-              <input
-                type="radio"
-                name="default-resume"
-                checked={resume.isDefault}
-                onChange={() =>
-                  run(window.appStorage.search.setDefaultResume(resume.id), `${resume.label} is now the default.`)
-                }
-                aria-label={`Use ${resume.label} as the default`}
-                title="Default"
-              />
-              <div className="resume-main">
-                <ResumeLabel
-                  key={resume.label}
-                  resume={resume}
-                  onRename={(label) => run(window.appStorage.search.renameResume(resume.id, label))}
-                />
-                <span className="resume-meta">
-                  <FileText size={12} aria-hidden />
-                  {resume.file} · {fileSize(resume.size)}
-                  {addedOn(resume.addedAt) && ` · added ${addedOn(resume.addedAt)}`}
-                  {resume.isDefault && <span className="default-tag">Default</span>}
-                </span>
-              </div>
-              <div className="resume-actions">
-                <button onClick={() => handleOpen(resume)} aria-label={`Open ${resume.label}`} title="Open">
-                  <ExternalLink size={15} />
-                </button>
-                <button
-                  className="danger"
-                  onClick={() => handleRemove(resume)}
-                  aria-label={`Remove ${resume.label}`}
-                  title="Remove"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div className="empty-panel">
-          <strong>No resumes yet</strong>
-          <p>Add a PDF or Word file. You can keep several, like one for AI roles and one for systems roles.</p>
-        </div>
-      )}
-
-      {message && (
-        <p className={`panel-message${isError ? " panel-message--error" : ""}`} role="status">
-          {message}
-        </p>
-      )}
-
-      <div className="panel-footer">
-        <div className="panel-footer-left">
-          <button className="text-button" onClick={handleOpenFolder}>
-            <FolderOpen size={14} />
-            Open resumes folder
-          </button>
-        </div>
-        <div className="panel-footer-right">
-          <button className="primary-button" onClick={handleAdd}>
-            <Plus size={16} />
-            Add resumes…
           </button>
         </div>
       </div>
