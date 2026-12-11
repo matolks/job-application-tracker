@@ -1,7 +1,7 @@
 {
   "name": "job-application-tracker",
   "private": true,
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Job application tracker: an agent skill with an optional desktop app. Data is stored locally as JSON.",
   "author": "Vince Matolka",
   "type": "module",

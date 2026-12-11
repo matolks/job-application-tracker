@@ -50,8 +50,8 @@ async function migrateLegacyData() {
   }
 }
 
-// Tell the window when another program (such as the agent skill) changes the
-// data file, so it reloads instead of overwriting those changes.
+// When the skill (or anything else) changes the data file, tell the window
+// so it shows the new data instead of saving over it.
 function watchDataFile() {
   fs.mkdirSync(store.dataDir, { recursive: true });
   let timer = null;

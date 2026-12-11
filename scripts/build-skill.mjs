@@ -1,5 +1,6 @@
-// Copies the shared core into the skill folder so the skill stays
-// self-contained. Run with --check to fail when the copy is out of date.
+// Copies core/store.js and the license into the skill folder, so the skill
+// works on its own when someone downloads just that folder.
+// With --check it changes nothing and just reports if the copy is stale.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const skillDir = path.join(root, "skill", "job-application-tracker");
 const header =
-  "// GENERATED from core/store.js by scripts/build-skill.mjs. Do not edit here.\n";
+  "// Copied from core/store.js by scripts/build-skill.mjs. Edit that file instead.\n";
 
 const outputs = [
   {

@@ -73,10 +73,10 @@ function App() {
   const [editReference, setEditReference] = useState(false);
   const [openActionId, setOpenActionId] = useState<number | null>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
-  // Revision of the data file that `applications` was last synced with.
+  // Which version of the data file this screen is showing.
   const revisionRef = useRef(0);
-  // Bumped whenever state is replaced from disk; queued saves built on the
-  // older state are dropped so they cannot overwrite the newer data.
+  // Goes up each time we load fresh data from disk. Any save that was queued
+  // before that is out of date, so it gets skipped.
   const epochRef = useRef(0);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 

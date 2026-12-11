@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Job Application Tracker command-line tool. Node 18+, no dependencies,
-// no network access. Every command prints one JSON object to stdout.
-// Exit code 0 on success, 1 on error (the JSON then has "ok": false).
+// The command-line tool the skill runs. It needs Node 18 or newer and
+// nothing else, and it never goes online. Every command prints one JSON
+// result. If something goes wrong, the result has "ok": false and the
+// process exits with code 1.
 
 import { parseArgs } from "node:util";
 import {
@@ -64,7 +65,7 @@ function print(value) {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
-// Flags such as --cover-letter may be bare (true) or given a value.
+// Let people write either "--cover-letter" or "--cover-letter false".
 function normalizeFlagArgs(argv) {
   const out = [];
   for (let i = 0; i < argv.length; i++) {

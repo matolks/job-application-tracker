@@ -1,6 +1,8 @@
-// Shared data layer for every edition of Job Application Tracker.
-// Plain Node, no dependencies, no network access. The skill ships a copy of
-// this file as scripts/store.mjs (see scripts/build-skill.mjs); edit it here.
+// Everything that reads or saves your applications lives here. The skill and
+// the desktop app both use this file, so they always agree on the data.
+// It only uses built-in Node modules and never touches the network.
+// The skill carries its own copy (scripts/store.mjs). Make changes here, then
+// run `npm run build:skill` to update that copy.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -29,8 +31,8 @@ export class TrackerError extends Error {
   }
 }
 
-// Data location shared by the skill and the desktop app.
-// JOB_TRACKER_DIR overrides it, for tests or a synced folder.
+// Your data lives in ~/.job-application-tracker by default. Set
+// JOB_TRACKER_DIR to keep it somewhere else, like a synced folder.
 export function resolveDataDir(env = process.env) {
   if (env.JOB_TRACKER_DIR && env.JOB_TRACKER_DIR.trim()) {
     return path.resolve(env.JOB_TRACKER_DIR.trim());
@@ -72,8 +74,8 @@ export function normalizeApplications(list) {
   return Array.isArray(list) ? list.map(normalizeApplication).filter(Boolean) : [];
 }
 
-// Accepts the current file format, the old SQLite app state
-// ({ version, applications }) and backup payloads ({ state: ... }).
+// Pull the list of applications out of any file we've ever written:
+// the current format, the old desktop app's format, or a backup.
 function extractApplications(parsed) {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const source = parsed.state && typeof parsed.state === "object" ? parsed.state : parsed;
@@ -120,7 +122,8 @@ export function createStore({ dataDir = resolveDataDir() } = {}) {
     fs.mkdirSync(backupDir, { recursive: true });
   }
 
-  // Cross-process lock so the app and the skill never interleave writes.
+  // Only one program saves at a time. If the app and the skill both try at
+  // once, the second waits a moment instead of clobbering the first.
   function withLock(fn) {
     ensureDirs();
     const started = Date.now();
@@ -210,7 +213,7 @@ export function createStore({ dataDir = resolveDataDir() } = {}) {
       try {
         fs.unlinkSync(filePath);
       } catch {
-        // Leave files that cannot be deleted.
+        // If a backup can't be deleted, just leave it.
       }
     }
   }
@@ -265,8 +268,8 @@ export function createStore({ dataDir = resolveDataDir() } = {}) {
       return readUnlocked();
     },
 
-    // Replace the whole list. If expectedRevision is given and the file has
-    // moved on since then, nothing is written and CONFLICT is thrown.
+    // Save a whole new list. Pass expectedRevision to say "I last saw this
+    // version"; if someone else saved since, we stop rather than overwrite.
     write(applications, { expectedRevision, backupType = "before-save" } = {}) {
       return withLock(() => {
         const current = readUnlocked();
@@ -281,8 +284,8 @@ export function createStore({ dataDir = resolveDataDir() } = {}) {
       });
     },
 
-    // Locked read-modify-write. fn receives a copy of the list and returns
-    // the new list.
+    // Load the latest list, let fn change it, and save the result, all
+    // without anyone else saving in between.
     update(fn, { backupType = "before-save" } = {}) {
       return withLock(() => {
         const current = readUnlocked();
@@ -339,11 +342,12 @@ export function createStore({ dataDir = resolveDataDir() } = {}) {
       return { deletedCount: Math.max(0, before - after), keptCount: after, backupDir };
     },
 
-    // Move an unreadable data file aside so a fresh one can be started.
+    // If the data file is damaged, move it into backups so nothing is lost
+    // and a fresh file can take its place.
     quarantineCorrupt: quarantine,
 
-    // One-time import from the SQLite database used by desktop versions up to
-    // 1.1.1. Only runs when no data file exists yet. The old file is untouched.
+    // Desktop versions up to 1.1.1 stored data in SQLite. This copies it over
+    // once, the first time, and leaves the old file alone.
     async migrateLegacySqlite(candidatePaths = legacySqlitePaths()) {
       if (fs.existsSync(dataFile)) return { migrated: false, reason: "data-file-exists" };
       const found = candidatePaths
@@ -405,9 +409,8 @@ export function readBackupFile(filePath) {
   return applications;
 }
 
-// Where desktop versions up to 1.1.1 kept their SQLite file. Electron names
-// the folder after the app: "job-application-tracker" in development and
-// "Job Application Tracker" in installed builds.
+// Where the old desktop app kept its database. The folder name differs
+// between the installed app and a development build, so we check both.
 export function legacySqlitePaths(env = process.env, platform = process.platform) {
   const home = os.homedir();
   let appData;
