@@ -125,6 +125,20 @@ function normalizeLink(raw) {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
+// Treat "https://www.Site.com/job/1/" and "site.com/job/1" as the same link.
+// Query strings are kept, because some job boards put the job id there.
+function linkKey(raw) {
+  if (!raw) return "";
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    const pathname = url.pathname.replace(/\/+$/, "");
+    return `${host}${pathname}${url.search}`;
+  } catch {
+    return raw.trim().toLowerCase();
+  }
+}
+
 function sameText(a, b) {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
@@ -181,14 +195,19 @@ const commands = {
     };
     let added;
     store.update((apps) => {
-      const duplicate = apps.find(
+      const newLinkKey = linkKey(entry.link);
+      const sameLink = newLinkKey ? apps.find((a) => linkKey(a.link) === newLinkKey) : undefined;
+      const sameJob = apps.find(
         (a) => sameText(a.companyName, company) && sameText(a.jobTitle, title),
       );
+      const duplicate = sameLink ?? sameJob;
       if (duplicate && !values["allow-duplicate"]) {
         fail(
           "DUPLICATE",
-          "An application for this company and title already exists. Update it, or pass --allow-duplicate.",
-          { existing: duplicate },
+          sameLink
+            ? "This job link is already in the tracker. Update that entry, or pass --allow-duplicate."
+            : "An application for this company and title already exists. Update it, or pass --allow-duplicate.",
+          { existing: duplicate, matchedOn: sameLink ? "link" : "company-and-title" },
         );
       }
       added = { id: nextApplicationId(apps), ...entry };

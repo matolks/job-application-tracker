@@ -1,6 +1,6 @@
 ---
 name: job-application-tracker
-description: Track the user's job applications in a local file. Log new applications, update status (Saved, Applied, Accepted, Rejected, Ghosted), search, mark stale applications as ghosted, and report job-search stats. Use when the user says they applied somewhere, heard back from a company, got rejected or an offer, asks how their job search is going, or wants applications logged from their email.
+description: Track the user's job applications in a local file. Log new applications, update status (Saved, Applied, Accepted, Rejected, Ghosted), search, mark stale applications as ghosted, and report job-search stats. Use when the user says they applied somewhere, heard back from a company, got rejected or an offer, asks how their job search is going, wants to save jobs found in a search for later, or wants applications logged from their email.
 license: MIT
 compatibility: Needs a local shell with Node.js 18 or newer. Data is stored on the user's machine in ~/.job-application-tracker, so it only persists where the agent runs locally.
 ---
@@ -35,7 +35,7 @@ Statuses are `Saved`, `Applied`, `Accepted`, `Rejected` and `Ghosted` (case-inse
 ## How to work
 
 1. **Updating a company.** When the user names a company ("Datadog rejected me"), run `list --search "<company>"` first to get the id. If several match, ask which one before changing anything.
-2. **Duplicates.** `add` refuses a second entry with the same company and title and returns the existing one in `error.details.existing`. Usually the right move is `update` on that id. Pass `--allow-duplicate` only when the user confirms it is a separate application.
+2. **Duplicates.** `add` refuses an entry whose link, or whose company and title, matches one already in the tracker. It returns the existing entry in `error.details.existing`, and `error.details.matchedOn` says which of the two matched. Usually the right move is `update` on that id. Pass `--allow-duplicate` only when the user confirms it is a separate application.
 3. **Missing details.** Company and title are required. If the user gives only a link, infer the company from the domain and ask for the title. Leave location empty rather than guessing.
 4. **Bulk changes.** For `ghost`, or several adds or updates at once, run the dry run or list the planned changes first and get the user's confirmation.
 5. **Reporting back.** Confirm in one line with company, title, status and date. For `stats`, lead with totals by status and the response rate, then the stale list.
@@ -45,6 +45,17 @@ Statuses are `Saved`, `Applied`, `Accepted`, `Rejected` and `Ghosted` (case-inse
    - `CORRUPT`: tell the user and offer `restore --latest`.
    - `LOCKED`: retry once after a few seconds.
    - `SQLITE_UNAVAILABLE` (from `migrate`): the user needs Node 22.13 or newer.
+
+## Saving jobs from a search
+
+This skill does not search for jobs. When the user finds jobs some other way, such as your web search, another skill or a job-board tool, this is where they get saved.
+
+1. Show the user what you found. Save only the jobs they pick, unless they ask you to save all of them.
+2. Add each one with `--status Saved` and its link: `add --company "..." --title "..." --location "..." --link "<job posting url>" --status Saved`. Use the posting's own page as the link, not a search results page.
+3. A `DUPLICATE` error means the job is already tracked. Skip it and mention it in your summary.
+4. Finish with one short summary, for example: "Saved 4 jobs. 1 was already in your tracker."
+
+When the user later says they applied to one of these, use `update <id> --status Applied --date <today>`, so the date changes to the day they applied.
 
 ## Logging from email
 

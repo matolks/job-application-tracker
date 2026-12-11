@@ -1,9 +1,27 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&display=swap');
-
+/* Neutral palette. Change these to re-theme the whole app. */
 :root {
-  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  color: #06142f;
-  background: #b8d8f8;
+  --bg: #f3f2ef;
+  --surface: #ffffff;
+  --surface-hover: #fafaf8;
+  --surface-sunken: #e9e8e4;
+  --border: #dddbd6;
+  --border-strong: #c9c7c1;
+  --text: #1f1f1d;
+  --text-muted: #65635e;
+  --text-faint: #9a9892;
+  --accent: #2b2b29;
+  --accent-hover: #444441;
+  --focus: #6b6a66;
+  --danger-bg: #f6e4e1;
+  --danger-border: #ebcdc8;
+  --danger-text: #8f2d22;
+  --shadow-sm: 0 1px 2px rgba(31, 31, 29, 0.06);
+  --shadow-md: 0 8px 24px rgba(31, 31, 29, 0.12);
+  --shadow-lg: 0 24px 60px rgba(31, 31, 29, 0.18);
+
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--text);
+  background: var(--bg);
 }
 
 *,
@@ -17,7 +35,7 @@
 body {
   min-width: 900px;
   min-height: 100vh;
-  background: #b8d8f8;
+  background: var(--bg);
 }
 
 button,
@@ -32,7 +50,7 @@ button {
 .app-shell {
   min-height: 100vh;
   padding: 20px 24px 48px;
-  background: #b8d8f8;
+  background: var(--bg);
 }
 
 /* Top bar */
@@ -48,11 +66,10 @@ button {
   display: flex;
   align-items: center;
   gap: 4px;
-  background: rgba(255, 255, 255, 0.22);
-  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 5px;
-  backdrop-filter: blur(8px);
 }
 
 .status-tab {
@@ -64,7 +81,7 @@ button {
   height: 44px;
   border: none;
   background: transparent;
-  color: rgba(6, 20, 47, 0.55);
+  color: var(--text-muted);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -73,28 +90,28 @@ button {
 }
 
 .status-tab:hover {
-  color: #06142f;
+  color: var(--text);
 }
 
 .status-tab.active {
   background: #ffffff;
-  color: #061b4a;
-  box-shadow: 0 2px 10px rgba(6, 20, 47, 0.12);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
 }
 
 .count-badge {
   font-size: 11px;
   font-weight: 700;
-  background: rgba(6, 20, 47, 0.1);
-  color: rgba(6, 20, 47, 0.5);
+  background: var(--surface-sunken);
+  color: var(--text-muted);
   padding: 1px 7px;
   border-radius: 999px;
   transition: background 180ms ease, color 180ms ease;
 }
 
 .status-tab.active .count-badge {
-  background: #eef4ff;
-  color: #061b4a;
+  background: var(--surface-sunken);
+  color: var(--accent);
 }
 
 /* Actions */
@@ -112,16 +129,15 @@ button {
   width: 280px;
   height: 48px;
   padding: 0 16px;
-  background: rgba(255, 255, 255, 0.28);
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  backdrop-filter: blur(8px);
   transition: border-color 180ms ease, background 180ms ease;
 }
 
 .search-box:focus-within {
-  border-color: rgba(6, 20, 47, 0.4);
-  background: rgba(255, 255, 255, 0.45);
+  border-color: var(--focus);
+  background: var(--surface);
 }
 
 .search-box svg {
@@ -134,12 +150,12 @@ button {
   border: none;
   outline: none;
   background: transparent;
-  color: #06142f;
+  color: var(--text);
   font-size: 14px;
 }
 
 .search-box input::placeholder {
-  color: rgba(6, 20, 47, 0.42);
+  color: var(--text-faint);
 }
 
 /* Icon buttons */
@@ -147,17 +163,16 @@ button {
   width: 48px;
   height: 48px;
   border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.28);
-  color: #06142f;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
   display: grid;
   place-items: center;
-  backdrop-filter: blur(8px);
   transition: background 160ms ease, transform 120ms ease;
 }
 
 .icon-button:hover {
-  background: rgba(255, 255, 255, 0.5);
+  background: var(--surface);
   transform: translateY(-1px);
 }
 
@@ -177,9 +192,8 @@ button {
 /* Sticky header bar — sits above all location groups */
 .table-header {
   height: 50px;
-  background: rgba(6, 20, 47, 0.82);
-  backdrop-filter: blur(8px);
-  color: rgba(255, 255, 255, 0.65);
+  background: var(--surface-sunken);
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -201,16 +215,14 @@ button {
 
 .location-group-panel {
   border-radius: 16px;
-  border: 1.5px solid rgba(255, 255, 255, 0.4);
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  background: var(--surface);
   padding-bottom: 6px;
 }
 
 .location-group-header {
   height: 40px;
-  background: rgba(6, 20, 47, 0.82);
-  backdrop-filter: blur(8px);
+  background: var(--surface-sunken);
   display: flex;
   align-items: center;
   padding: 0 20px;
@@ -218,7 +230,7 @@ button {
 }
 
 .location-group-label {
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -230,20 +242,20 @@ button {
   height: 68px;
   border-radius: 10px;
   margin: 2px 6px 0;
-  background: rgba(255, 255, 255, 0.52);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  color: #06142f;
+  background: var(--surface);
+  border: 1px solid transparent;
+  color: var(--text);
   transition: background 140ms ease, transform 100ms ease;
 }
 
 .application-row:hover {
-  background: rgba(255, 255, 255, 0.78);
+  background: var(--surface-hover);
   transform: translateY(-1px);
 }
 
 .date-text {
   font-size: 13px;
-  color: rgba(6, 20, 47, 0.6);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -261,7 +273,7 @@ button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: rgba(6, 20, 47, 0.75);
+  color: var(--text-muted);
 }
 
 .muted {
@@ -275,9 +287,9 @@ button {
   gap: 4px;
   font-size: 13px;
   font-weight: 700;
-  color: #1a4ea6;
+  color: var(--text);
   text-decoration: none;
-  background: rgba(26, 78, 166, 0.08);
+  background: var(--surface-sunken);
   padding: 4px 10px;
   border-radius: 8px;
   border: none;
@@ -285,7 +297,7 @@ button {
 }
 
 .job-link:hover {
-  background: rgba(26, 78, 166, 0.16);
+  background: var(--border);
 }
 
 .bool-chip {
@@ -299,13 +311,13 @@ button {
 }
 
 .bool-yes {
-  background: #d1fae5;
-  color: #065f46;
+  background: #e3ece3;
+  color: #3d5a3d;
 }
 
 .bool-no {
-  background: rgba(6, 20, 47, 0.07);
-  color: rgba(6, 20, 47, 0.45);
+  background: var(--surface-sunken);
+  color: var(--text-faint);
 }
 
 /* Status pills */
@@ -320,28 +332,28 @@ button {
 }
 
 .status-pill.saved {
-  background: #e0e7ff;
-  color: #3730a3;
+  background: #e6e5e1;
+  color: #4a4945;
 }
 
 .status-pill.applied {
-  background: #fef3c7;
-  color: #92400e;
+  background: #e3e8ee;
+  color: #3b4a5c;
 }
 
 .status-pill.accepted {
-  background: #d1fae5;
-  color: #065f46;
+  background: #e3ece3;
+  color: #3d5a3d;
 }
 
 .status-pill.rejected {
-  background: #fee2e2;
-  color: #991b1b;
+  background: #f1e3e0;
+  color: #7d3a30;
 }
 
 .status-pill.ghosted {
-  background: #f3f4f6;
-  color: #374151;
+  background: #ecebe8;
+  color: #8a8882;
 }
 
 /* Row actions */
@@ -353,10 +365,10 @@ button {
 
 .row-actions button {
   height: 28px;
-  border: 1px solid rgba(6, 20, 47, 0.16);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.5);
-  color: #06142f;
+  background: var(--surface);
+  color: var(--text);
   font-size: 12px;
   font-weight: 700;
   padding: 0 9px;
@@ -367,7 +379,7 @@ button {
 }
 
 .row-actions button:hover {
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--surface-sunken);
 }
 
 .row-actions .icon-action {
@@ -386,10 +398,10 @@ button {
 
 .action-menu-trigger {
   height: 28px;
-  border: 1px solid rgba(6, 20, 47, 0.16);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.5);
-  color: #06142f;
+  background: var(--surface);
+  color: var(--text);
   font-size: 12px;
   font-weight: 700;
   padding: 0 10px;
@@ -401,17 +413,17 @@ button {
 }
 
 .action-menu-trigger:hover {
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--surface-sunken);
 }
 
 .action-menu {
   position: fixed;
   z-index: 1000;
   min-width: 140px;
-  background: #dbeeff;
-  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(2, 8, 23, 0.18);
+  box-shadow: var(--shadow-md);
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -424,7 +436,7 @@ button {
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: #06142f;
+  color: var(--text);
   font-size: 13px;
   font-weight: 600;
   padding: 0 10px;
@@ -436,22 +448,22 @@ button {
 }
 
 .action-menu button:hover {
-  background: rgba(6, 20, 47, 0.08);
+  background: var(--surface-sunken);
 }
 
 .action-menu button.danger {
-  color: #991b1b;
+  color: var(--danger-text);
 }
 
 .action-menu button.danger:hover {
-  background: #fee2e2;
+  background: var(--danger-bg);
 }
 
 /* Empty state */
 .empty-state {
   padding: 60px 24px;
   text-align: center;
-  color: rgba(6, 20, 47, 0.45);
+  color: var(--text-faint);
   font-size: 16px;
 }
 
@@ -463,27 +475,28 @@ button {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(2, 8, 23, 0.45);
-  backdrop-filter: blur(3px);
+  background: rgba(31, 31, 29, 0.35);
   z-index: 100;
 }
 
 .modal {
   width: min(480px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 20px;
   padding: 28px;
   border-radius: 24px;
-  background: #dbeeff;
-  border: 1.5px solid rgba(255, 255, 255, 0.7);
-  box-shadow: 0 24px 60px rgba(2, 8, 23, 0.25);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
 }
 
 .modal h2 {
   font-size: 20px;
   font-weight: 700;
-  color: #06142f;
+  color: var(--text);
   margin: 0;
 }
 
@@ -493,31 +506,35 @@ button {
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
-  color: rgba(6, 20, 47, 0.65);
+  color: var(--text-muted);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .modal input[type='text'],
-.modal input:not([type]) {
+.modal input[type='date'],
+.modal input:not([type]),
+.modal select {
   height: 46px;
-  border: 1.5px solid rgba(6, 20, 47, 0.2);
+  border: 1px solid var(--border-strong);
   border-radius: 12px;
   padding: 0 14px;
-  background: rgba(255, 255, 255, 0.7);
-  color: #06142f;
+  background: var(--surface);
+  color: var(--text);
   font-size: 15px;
   outline: none;
   transition: border-color 160ms ease;
 }
 
 .modal input[type='text']:focus,
-.modal input:not([type]):focus {
-  border-color: #1a4ea6;
+.modal input[type='date']:focus,
+.modal input:not([type]):focus,
+.modal select:focus {
+  border-color: var(--text);
 }
 
 .modal input::placeholder {
-  color: rgba(6, 20, 47, 0.35);
+  color: var(--text-faint);
 }
 
 .checkbox-row {
@@ -531,7 +548,7 @@ button {
   gap: 8px;
   font-size: 14px;
   font-weight: 700;
-  color: #06142f;
+  color: var(--text);
   letter-spacing: 0;
   text-transform: none;
   cursor: pointer;
@@ -541,7 +558,7 @@ button {
   width: 18px;
   height: 18px;
   border-radius: 5px;
-  accent-color: #061b4a;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
@@ -557,7 +574,7 @@ button {
   padding: 0 20px;
   border: none;
   border-radius: 12px;
-  background: #061b4a;
+  background: var(--accent);
   color: #ffffff;
   font-size: 14px;
   font-weight: 700;
@@ -565,27 +582,33 @@ button {
 }
 
 .primary-button:hover {
-  background: #0a2a6e;
+  background: var(--accent-hover);
 }
 
 .primary-button:active {
   transform: scale(0.97);
 }
 
+.primary-button:disabled {
+  background: var(--border-strong);
+  cursor: not-allowed;
+  transform: none;
+}
+
 .secondary-button {
   height: 42px;
   padding: 0 20px;
-  border: 1.5px solid rgba(6, 20, 47, 0.2);
+  border: 1px solid var(--border-strong);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.5);
-  color: #06142f;
+  background: var(--surface);
+  color: var(--text);
   font-size: 14px;
   font-weight: 700;
   transition: background 140ms ease;
 }
 
 .secondary-button:hover {
-  background: rgba(255, 255, 255, 0.8);
+  background: var(--surface-sunken);
 }
 
 /* Storage message */
@@ -595,9 +618,9 @@ button {
   margin: -14px 0 18px;
   padding: 9px 14px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  color: rgba(6, 20, 47, 0.7);
+  background: var(--surface);
+  border: 1px solid transparent;
+  color: var(--text-muted);
   font-size: 13px;
   font-weight: 700;
 }
@@ -608,7 +631,7 @@ button {
 }
 
 .settings-copy {
-  color: rgba(6, 20, 47, 0.64);
+  color: var(--text-muted);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -624,10 +647,10 @@ button {
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1.5px solid rgba(6, 20, 47, 0.16);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.55);
-  color: #06142f;
+  background: var(--surface);
+  color: var(--text);
   font-size: 14px;
   font-weight: 700;
   padding: 0 14px;
@@ -635,7 +658,7 @@ button {
 }
 
 .settings-action-list button:hover {
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--surface-hover);
   transform: translateY(-1px);
 }
 
@@ -646,17 +669,17 @@ button {
 .danger-button {
   height: 42px;
   padding: 0 18px;
-  border: 1.5px solid #fecaca;
+  border: 1px solid var(--danger-border);
   border-radius: 12px;
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--danger-bg);
+  color: var(--danger-text);
   font-size: 14px;
   font-weight: 700;
   transition: background 140ms ease, transform 100ms ease;
 }
 
 .danger-button:hover {
-  background: #fecaca;
+  background: var(--danger-border);
 }
 
 .danger-button:active {

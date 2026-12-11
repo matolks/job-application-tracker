@@ -131,6 +131,15 @@ test("CLI add, duplicate guard, update, ghost and stats", () => {
   assert.equal(run(dir, "add", "--company", "X", "--title", "Y", "--date", "2026-02-30").error.code, "INVALID_DATE");
 });
 
+test("CLI treats the same job link as a duplicate even with a different title", () => {
+  const dir = tempDir();
+  run(dir, "add", "--company", "Acme", "--title", "Engineer", "--link", "https://www.acme.com/jobs/7/");
+  const dup = run(dir, "add", "--company", "ACME Inc", "--title", "Software Engineer", "--link", "acme.com/jobs/7");
+  assert.equal(dup.error.code, "DUPLICATE");
+  assert.equal(dup.error.details.matchedOn, "link");
+  assert.equal(run(dir, "add", "--company", "Acme", "--title", "Designer", "--link", "acme.com/jobs/8").ok, true);
+});
+
 test("skill copy of the store matches core", () => {
   execFileSync(process.execPath, [path.join(root, "scripts", "build-skill.mjs"), "--check"]);
 });

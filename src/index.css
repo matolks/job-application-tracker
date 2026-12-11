@@ -1,7 +1,7 @@
 :root {
   font-family: "DM Sans", "Segoe UI", system-ui, sans-serif;
-  color: #e8e8ea;
-  background: #161618;
+  color: #1f1f1d;
+  background: #f3f2ef;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -17,7 +17,7 @@ body,
 }
 
 body {
-  background: #161618;
+  background: #f3f2ef;
 }
 
 #root {

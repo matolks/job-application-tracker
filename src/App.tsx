@@ -32,6 +32,19 @@ function inferCompanyName(rawLink: string): string {
   }
 }
 
+// Today's date where the user is, not in UTC. Otherwise anything added in the
+// evening in the Americas gets tomorrow's date.
+function todayIsoDate(): string {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+// Same rule as the skill: never reuse an id, even if the skill just made one.
+function nextApplicationId(applications: JobApplication[]): number {
+  const maxId = applications.reduce((max, app) => Math.max(max, app.id), 0);
+  return Math.max(Date.now(), maxId + 1);
+}
+
 function normalizeLink(rawLink: string): string {
   const trimmed = rawLink.trim();
   if (!trimmed) return "";
@@ -64,6 +77,7 @@ function App() {
   const [newLocation, setNewLocation] = useState("");
   const [newCoverLetter, setNewCoverLetter] = useState(false);
   const [newReference, setNewReference] = useState(false);
+  const [newStatus, setNewStatus] = useState<ApplicationStatus>("Saved");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editLink, setEditLink] = useState("");
   const [editCompanyName, setEditCompanyName] = useState("");
@@ -71,6 +85,7 @@ function App() {
   const [editLocation, setEditLocation] = useState("");
   const [editCoverLetter, setEditCoverLetter] = useState(false);
   const [editReference, setEditReference] = useState(false);
+  const [editDate, setEditDate] = useState("");
   const [openActionId, setOpenActionId] = useState<number | null>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   // Which version of the data file this screen is showing.
@@ -148,6 +163,19 @@ function App() {
     return () => window.removeEventListener("mousedown", handleClick);
   }, [openActionId]);
 
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setIsAddOpen(false);
+      setIsSettingsOpen(false);
+      setEditingId(null);
+      setOpenActionId(null);
+      setMenuPos(null);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   const countByStatus = useMemo(() => {
     const counts: Record<ApplicationStatus, number> = {
       Saved: 0,
@@ -189,8 +217,12 @@ function App() {
     );
   }
 
-  function deleteApplication(id: number) {
-    setApplications((prev) => prev.filter((app) => app.id !== id));
+  function deleteApplication(app: JobApplication) {
+    const label = app.jobTitle ? `${app.companyName} (${app.jobTitle})` : app.companyName;
+    if (!window.confirm(`Delete ${label}? You can get it back by restoring the latest backup in Settings.`)) {
+      return;
+    }
+    setApplications((prev) => prev.filter((item) => item.id !== app.id));
   }
 
   function handleLinkChange(value: string) {
@@ -200,17 +232,17 @@ function App() {
   }
 
   function handleAddApplication() {
-    if (!newLink.trim() || !newCompanyName.trim()) return;
+    if (!newCompanyName.trim()) return;
     const application: JobApplication = {
-      id: Date.now(),
-      dateApplied: new Date().toISOString().slice(0, 10),
+      id: nextApplicationId(applications),
+      dateApplied: todayIsoDate(),
       companyName: newCompanyName.trim(),
       jobTitle: newJobTitle.trim(),
       location: newLocation.trim(),
       link: normalizeLink(newLink),
       coverLetter: newCoverLetter,
       reference: newReference,
-      status: "Saved",
+      status: newStatus,
     };
     setApplications((prev) => [application, ...prev]);
     setNewLink("");
@@ -219,8 +251,9 @@ function App() {
     setNewLocation("");
     setNewCoverLetter(false);
     setNewReference(false);
+    setNewStatus("Saved");
     setIsAddOpen(false);
-    setActiveStatus("Saved");
+    setActiveStatus(newStatus);
   }
 
   function openEdit(id: number) {
@@ -233,10 +266,11 @@ function App() {
     setEditLocation(app.location ?? "");
     setEditCoverLetter(app.coverLetter);
     setEditReference(app.reference);
+    setEditDate(app.dateApplied);
   }
 
   function handleSaveEdit() {
-    if (!editingId || !editLink.trim() || !editCompanyName.trim()) return;
+    if (!editingId || !editCompanyName.trim() || !editDate) return;
     setApplications((prev) =>
       prev.map((app) =>
         app.id === editingId
@@ -248,6 +282,7 @@ function App() {
               location: editLocation.trim(),
               coverLetter: editCoverLetter,
               reference: editReference,
+              dateApplied: editDate,
             }
           : app,
       ),
@@ -290,6 +325,13 @@ function App() {
   }
 
   async function handleResetApplications() {
+    if (
+      !window.confirm(
+        `Delete all ${applications.length} applications? A backup is saved first, so you can restore it from Settings.`,
+      )
+    ) {
+      return;
+    }
     const emptyState = await window.appStorage.reset();
     applyStoredState(emptyState, "Applications reset.");
     setIsSettingsOpen(false);
@@ -378,13 +420,17 @@ function App() {
                       <span className="job-title-text" title={app.jobTitle}>
                         {app.jobTitle || <span className="muted">—</span>}
                       </span>
-                      <button
-                        className="job-link"
-                        onClick={() => window.appStorage.openExternal(app.link)}
-                        aria-label={`Open ${app.companyName} job link`}
-                      >
-                        Open <ExternalLink size={11} aria-hidden />
-                      </button>
+                      {app.link ? (
+                        <button
+                          className="job-link"
+                          onClick={() => window.appStorage.openExternal(app.link)}
+                          aria-label={`Open ${app.companyName} job link`}
+                        >
+                          Open <ExternalLink size={11} aria-hidden />
+                        </button>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
                       <BoolChip value={app.coverLetter} />
                       <BoolChip value={app.reference} />
                       <span className={`status-pill ${pillClass(app.status)}`}>
@@ -450,7 +496,7 @@ function App() {
           <button
             className="danger"
             onClick={() => {
-              deleteApplication(openActionApp.id);
+              deleteApplication(openActionApp);
               setOpenActionId(null);
               setMenuPos(null);
             }}
@@ -476,7 +522,7 @@ function App() {
                 type="text"
                 value={newLink}
                 onChange={(e) => handleLinkChange(e.target.value)}
-                placeholder="https://company.com/careers/job"
+                placeholder="Optional, e.g. https://company.com/careers/job"
                 autoFocus
               />
             </label>
@@ -486,7 +532,7 @@ function App() {
                 type="text"
                 value={newCompanyName}
                 onChange={(e) => setNewCompanyName(e.target.value)}
-                placeholder="Auto-filled from link"
+                placeholder="Required. Filled in from the link if you paste one."
               />
             </label>
             <label>
@@ -525,11 +571,28 @@ function App() {
                 Reference
               </label>
             </div>
+            <label>
+              Status
+              <select
+                value={newStatus}
+                onChange={(e) => setNewStatus(e.target.value as ApplicationStatus)}
+              >
+                {STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="modal-actions">
               <button className="secondary-button" onClick={() => setIsAddOpen(false)}>
                 Cancel
               </button>
-              <button className="primary-button" onClick={handleAddApplication}>
+              <button
+                className="primary-button"
+                onClick={handleAddApplication}
+                disabled={!newCompanyName.trim()}
+              >
                 Add application
               </button>
             </div>
@@ -582,6 +645,14 @@ function App() {
                 placeholder="e.g. New York, NY or Remote"
               />
             </label>
+            <label>
+              Date
+              <input
+                type="date"
+                value={editDate}
+                onChange={(e) => setEditDate(e.target.value)}
+              />
+            </label>
             <div className="checkbox-row">
               <label>
                 <input
@@ -604,7 +675,11 @@ function App() {
               <button className="secondary-button" onClick={() => setEditingId(null)}>
                 Cancel
               </button>
-              <button className="primary-button" onClick={handleSaveEdit}>
+              <button
+                className="primary-button"
+                onClick={handleSaveEdit}
+                disabled={!editCompanyName.trim() || !editDate}
+              >
                 Save changes
               </button>
             </div>
@@ -621,10 +696,11 @@ function App() {
           aria-labelledby="settings-modal-title"
         >
           <section className="modal settings-modal" onMouseDown={(e) => e.stopPropagation()}>
-            <h2 id="settings-modal-title">Database Settings</h2>
+            <h2 id="settings-modal-title">Data and backups</h2>
             <p className="settings-copy">
-              Application data is saved locally in a SQLite database. Backups are stored as JSON
-              files.
+              Your applications are saved on this computer, in the .job-application-tracker folder
+              in your home folder. The Job Application Tracker skill uses the same file. A backup is
+              made automatically before every change.
             </p>
             <div className="settings-action-list">
               <button onClick={handleExportBackup}>
