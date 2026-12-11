@@ -39,57 +39,26 @@ Each application has a status: **Saved**, **Applied**, **Accepted**, **Rejected*
 
 You need [Node.js](https://nodejs.org) **22.12 or newer** (check with `node -v`).
 
-There are two ways to run it. Pick one.
-
-### Option A: install it like a normal app (most people)
-
 ```bash
 git clone https://github.com/matolks/job-application-tracker.git
 cd job-application-tracker
 npm install
-npm run dist:mac    # on a Mac
-npm run dist:win    # on Windows
+npm start
 ```
 
-These commands only build an installer. They don't open the app. When they finish:
+`npm start` opens the app. The first time, it also downloads Electron (about 100 MB), so give it a minute. Quit the app (Cmd+Q on a Mac) to get your terminal back. Next time, just `cd` into the folder and run `npm start`.
 
-- **Mac:** open the `.dmg` file in the `release/` folder, drag **Job Application Tracker** into Applications, then open it from Applications or Spotlight.
-- **Windows:** run `Job Application Tracker Setup 1.2.0.exe` from the `release/` folder (the number matches the version). It adds a desktop and Start menu shortcut.
+To update, run `git pull` and `npm install`, then `npm start`.
 
-The app isn't signed with a developer certificate. An installer you built yourself opens normally. If you copy it to another computer, macOS may say it can't check the app: right-click it and choose **Open**, or allow it under **System Settings > Privacy & Security**. Windows may show a SmartScreen warning: click **More info**, then **Run anyway**.
-
-To update later, run `git pull`, `npm install` and the same `dist` command again, then reinstall.
-
-### Option B: run it from the project folder (for development)
-
-```bash
-npm install
-npm run desktop
-```
-
-This starts a local dev server on port 5173 and opens the app window when it's ready. Changes to the code in `src/` show up in the window as you save. Quit the app (Cmd+Q on a Mac) to stop it.
-
-The first time, it also downloads Electron, about 100 MB, so give it a minute or two.
-
-To update, run `git pull` and `npm install`, then `npm run desktop` again.
-
-### App icons
-
-The installers use the icon files in the `build/` folder:
-
-- `build/icon.icns` for the Mac app
-- `build/icon.ico` for the Windows app and installer
-- `build/icon.png` for the window on Windows and Linux
-
-If they're missing, the app gets Electron's default icon.
+Want a standalone app you can open from Applications or the Start menu instead? Run `npm run dist:mac` or `npm run dist:win` and install the file it puts in `release/`. It uses the icons in `build/` (`icon.icns`, `icon.ico`, `icon.png`).
 
 ### Troubleshooting
 
 - **"Missing packages… Run npm install":** you haven't run `npm install` in this folder yet. Run it after every fresh clone.
 - **"You're running Node X, and the desktop app needs Node 22.12 or newer":** install the current LTS from [nodejs.org](https://nodejs.org), then run `rm -rf node_modules && npm install`.
 - **"Electron could not be downloaded":** check your internet connection, then run `rm -rf node_modules/electron && npm install`.
-- **"Port 5173 is already in use":** another dev server is running, probably from another project. Stop it and run `npm run desktop` again.
-- **The app seems to start but no window appears:** look in the Dock or taskbar for an app called Electron. In development, the app runs under that name.
+- **"Port 5173 is already in use"** (only with `npm run desktop`): another dev server is running, probably from another project. Stop it, or use `npm start`, which doesn't need the port.
+- **The app seems to start but no window appears:** look in the Dock or taskbar for an app called Electron. When you start it from the terminal, the app runs under that name.
 
 ## Your data
 
@@ -97,7 +66,7 @@ Your applications are saved in `~/.job-application-tracker/applications.json`, w
 
 A backup goes into `~/.job-application-tracker/backups/` before every change. To undo a mistake, ask your assistant to "restore my last backup", or use **Settings** in the desktop app.
 
-To keep the data somewhere else, such as a synced folder, set the `JOB_TRACKER_DIR` environment variable to that folder. The skill and `npm run desktop` pick it up from your terminal. An app opened from Applications or the Start menu doesn't see terminal settings, so it always uses the default folder.
+To keep the data somewhere else, such as a synced folder, set the `JOB_TRACKER_DIR` environment variable to that folder. The skill and `npm start` pick it up from your terminal. An app opened from Applications or the Start menu doesn't see terminal settings, so it always uses the default folder.
 
 Used the desktop app before version 1.2? Your old data is moved over automatically the first time you open the new version.
 
@@ -106,8 +75,8 @@ Used the desktop app before version 1.2? Your old data is moved over automatical
 Your data lives outside the project folder, so deleting the folder or the app doesn't delete your applications. To remove everything:
 
 - **Your data and backups:** `rm -rf ~/.job-application-tracker` (or the folder you set in `JOB_TRACKER_DIR`).
-- **The installed app:** on a Mac, drag **Job Application Tracker** out of Applications. On Windows, uninstall it from **Settings > Apps**.
-- **The app's leftover files:** on a Mac, `~/Library/Application Support/Job Application Tracker`. On Windows, `%APPDATA%\Job Application Tracker` or `%APPDATA%\job-application-tracker`. If you used a version before 1.2, this folder also holds the old SQLite database. If you ran `npm run desktop`, also delete the `job-application-tracker` folder next to it.
+- **The installed app (if you made one):** on a Mac, drag **Job Application Tracker** out of Applications. On Windows, uninstall it from **Settings > Apps**.
+- **The app's leftover files:** on a Mac, `~/Library/Application Support/Job Application Tracker`. On Windows, `%APPDATA%\Job Application Tracker` or `%APPDATA%\job-application-tracker`. If you used a version before 1.2, this folder also holds the old SQLite database. If you ran the app with `npm start`, also delete the `job-application-tracker` folder next to it.
 - **The skill:** `rm -rf ~/.claude/skills/job-application-tracker` (for Claude Code).
 
 ## For developers
@@ -117,7 +86,7 @@ npm install
 npm test            # run the tests
 npm run lint        # check the code style
 npm run build       # type-check and build the app into dist/
-npm run desktop     # run the app in development
+npm run desktop     # run the app with live reload while you edit src/
 ```
 
 All the saving and loading code is in `core/store.js`, and both the skill and the app use it. After you change it, run `npm run build:skill` so the skill gets the updated copy. `npm run build` fails if you forget.

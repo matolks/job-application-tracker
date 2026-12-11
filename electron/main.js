@@ -12,6 +12,10 @@ const DEV_SERVER_URL =
 
 const RENDERER_DIST = path.join(__dirname, "../dist");
 
+// The installed app, and `npm start`, load the built files in dist/.
+// `npm run desktop` loads the dev server instead, for live reloading.
+const useBuiltRenderer = app.isPackaged || process.argv.includes("--built");
+
 let mainWindow = null;
 const store = createStore();
 let lastOwnRevision = null;
@@ -75,7 +79,7 @@ function watchDataFile() {
 function isAllowedRendererUrl(rawUrl) {
   try {
     const url = new URL(rawUrl);
-    if (app.isPackaged) {
+    if (useBuiltRenderer) {
       return url.protocol === "file:";
     }
     return url.origin === new URL(DEV_SERVER_URL).origin;
@@ -121,7 +125,7 @@ async function createWindow() {
   mainWindow.webContents.on("will-navigate", (event) => {
     event.preventDefault();
   });
-  if (app.isPackaged) {
+  if (useBuiltRenderer) {
     await mainWindow.loadFile(path.join(RENDERER_DIST, "index.html"));
   } else {
     await mainWindow.loadURL(DEV_SERVER_URL);
@@ -227,8 +231,8 @@ app.whenReady().then(async () => {
   console.error("The desktop app could not start:", error);
   if (app.isPackaged) {
     dialog.showErrorBox("Job Application Tracker could not start", String(error?.message ?? error));
-  } else {
-    console.error(`Is the dev server running at ${DEV_SERVER_URL}? Start the app with: npm run desktop`);
+  } else if (!useBuiltRenderer) {
+    console.error(`Is the dev server running at ${DEV_SERVER_URL}? Start the app with: npm start`);
   }
   app.exit(1);
 });
