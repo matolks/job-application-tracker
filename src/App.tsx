@@ -11,20 +11,46 @@ import {
   Save,
   Search,
   Settings,
+  StickyNote,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import "./App.css";
 
-import { JOB_TITLES, LOCATIONS, isKnownLocation, normalizeLocation } from "../core/catalog.js";
+import {
+  JOB_TITLES,
+  LOCATIONS,
+  SOURCES,
+  isKnownLocation,
+  normalizeLocation,
+} from "../core/catalog.js";
 import { Combobox } from "./Combobox";
 import { CompanyLogo } from "./CompanyLogo";
+import { DetailsFields } from "./DetailsFields";
+import {
+  cleanDetails,
+  detailsFrom,
+  emptyDetails,
+  isValidEmail,
+  nextInterview,
+  shortDate,
+  statusAfterInterviews,
+  thankYousOwed,
+  type Details,
+} from "./details";
 import { clearLogoRequests, companyFromLink, logoDomain, toDomain } from "./logo";
 import type { ApplicationStatus, JobApplication, PersistedAppState } from "./types";
 
-const STATUSES: ApplicationStatus[] = ["Saved", "Applied", "Accepted", "Rejected", "Ghosted"];
-const EMPTY_APP_STATE: PersistedAppState = { version: 1, applications: [] };
+const STATUSES: ApplicationStatus[] = [
+  "Saved",
+  "Applied",
+  "Interviewing",
+  "Accepted",
+  "Rejected",
+  "Ghosted",
+];
+const EMPTY_APP_STATE: PersistedAppState = { version: 2, applications: [] };
 const NO_LOCATION = "No location";
 const ALL_LOCATIONS = "";
 
@@ -97,6 +123,28 @@ function BoolChip({ value }: { value: boolean }) {
   );
 }
 
+// Under the status: a thank-you still owed, or the next interview.
+function InterviewNote({ app, today }: { app: JobApplication; today: string }) {
+  const owed = thankYousOwed(app, today);
+  if (owed.length > 0) {
+    const who = owed[0].interviewer ? ` to ${owed[0].interviewer.split(",")[0]}` : "";
+    return (
+      <span className="owed-chip" title={`Interview on ${owed[0].date}. No thank-you recorded${who}.`}>
+        Thank-you owed
+      </span>
+    );
+  }
+  const next = nextInterview(app, today);
+  if (next) {
+    return (
+      <span className="row-subtext" title={next.interviewer || undefined}>
+        {next.date === today ? "Interview today" : `Interview ${shortDate(next.date)}`}
+      </span>
+    );
+  }
+  return null;
+}
+
 function App() {
   const [activeStatus, setActiveStatus] = useState<ApplicationStatus>("Saved");
   const [searchTerm, setSearchTerm] = useState("");
@@ -115,6 +163,8 @@ function App() {
   const [newCoverLetter, setNewCoverLetter] = useState(false);
   const [newReference, setNewReference] = useState(false);
   const [newStatus, setNewStatus] = useState<ApplicationStatus>("Saved");
+  const [newDetails, setNewDetails] = useState<Details>(emptyDetails);
+  const [editDetails, setEditDetails] = useState<Details>(emptyDetails);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editLink, setEditLink] = useState("");
   const [editCompanyName, setEditCompanyName] = useState("");
@@ -233,6 +283,7 @@ function App() {
     const counts: Record<ApplicationStatus, number> = {
       Saved: 0,
       Applied: 0,
+      Interviewing: 0,
       Accepted: 0,
       Rejected: 0,
       Ghosted: 0,
@@ -262,9 +313,14 @@ function App() {
       (app) =>
         app.status === activeStatus &&
         (activeLocationFilter === ALL_LOCATIONS || locationKey(app) === activeLocationFilter) &&
-        (app.companyName.toLowerCase().includes(query) ||
-          (app.jobTitle ?? "").toLowerCase().includes(query) ||
-          locationKey(app).toLowerCase().includes(query)),
+        [
+          app.companyName,
+          app.jobTitle ?? "",
+          locationKey(app),
+          app.source ?? "",
+          app.contact?.name ?? "",
+          app.notes ?? "",
+        ].some((field) => field.toLowerCase().includes(query)),
     );
   }, [applications, activeStatus, activeLocationFilter, searchTerm]);
 
@@ -303,6 +359,20 @@ function App() {
     return [...LOCATIONS, ...[...custom].sort()];
   }, [applications]);
 
+  // The usual sources first, then any others already typed in.
+  const sourceOptions = useMemo(() => {
+    const known = new Set(SOURCES.map((s) => s.toLowerCase()));
+    const custom = new Set<string>();
+    for (const app of applications) {
+      const source = app.source?.trim();
+      if (source && !known.has(source.toLowerCase())) custom.add(source);
+    }
+    return [...SOURCES, ...[...custom].sort()];
+  }, [applications]);
+
+  // Worked out once per render; the app is rarely open across midnight.
+  const today = todayIsoDate();
+
   const openActionApp = applications.find((a) => a.id === openActionId) ?? null;
 
   function updateStatus(id: number, status: ApplicationStatus) {
@@ -338,6 +408,7 @@ function App() {
       coverLetter: newCoverLetter,
       reference: newReference,
       status: newStatus,
+      ...cleanDetails(newDetails),
     };
     setApplications((prev) => [application, ...prev]);
     setNewLink("");
@@ -348,6 +419,7 @@ function App() {
     setNewCoverLetter(false);
     setNewReference(false);
     setNewStatus("Saved");
+    setNewDetails(emptyDetails());
     setIsAddOpen(false);
     setActiveStatus(newStatus);
   }
@@ -364,15 +436,25 @@ function App() {
     setEditCoverLetter(app.coverLetter);
     setEditReference(app.reference);
     setEditDate(app.dateApplied);
+    setEditDetails(detailsFrom(app));
   }
 
   function handleSaveEdit() {
-    if (!editingId || !editCompanyName.trim() || !editDate) return;
+    if (!editingId || !editCompanyName.trim() || !editDate || !isValidEmail(editDetails.contact.email)) {
+      return;
+    }
+    const details = cleanDetails(editDetails);
+    const current = applications.find((a) => a.id === editingId);
+    const status = current ? statusAfterInterviews(current.status, details.interviews) : null;
+    // A first interview moves it to Interviewing, so follow it there.
+    if (current && status && status !== current.status) setActiveStatus(status);
     setApplications((prev) =>
       prev.map((app) =>
         app.id === editingId
           ? {
               ...app,
+              ...details,
+              status: statusAfterInterviews(app.status, details.interviews),
               link: normalizeLink(editLink),
               companyName: editCompanyName.trim(),
               jobTitle: editJobTitle.trim(),
@@ -533,6 +615,7 @@ function App() {
           <span>Date</span>
           <span>Company</span>
           <span>Job Title</span>
+          <span>Source</span>
           <span>Link</span>
           <span>Cover Letter</span>
           <span>Reference</span>
@@ -562,9 +645,24 @@ function App() {
                       <span className="company-cell" title={app.companyName}>
                         {showLogos && <CompanyLogo app={app} />}
                         <span className="company-name">{app.companyName}</span>
+                        {app.notes && (
+                          <span className="note-indicator" title={app.notes} aria-label="Has notes">
+                            <StickyNote size={13} strokeWidth={2.2} />
+                          </span>
+                        )}
                       </span>
                       <span className="job-title-text" title={app.jobTitle}>
                         {app.jobTitle || <span className="muted">—</span>}
+                      </span>
+                      <span
+                        className="source-text"
+                        title={
+                          app.contact?.name
+                            ? `Contact: ${[app.contact.name, app.contact.title].filter(Boolean).join(", ")}`
+                            : app.source || undefined
+                        }
+                      >
+                        {app.source || <span className="muted">—</span>}
                       </span>
                       {app.link ? (
                         <button
@@ -579,8 +677,11 @@ function App() {
                       )}
                       <BoolChip value={app.coverLetter} />
                       <BoolChip value={app.reference} />
-                      <span className={`status-pill ${pillClass(app.status)}`}>
-                        {app.status}
+                      <span className="status-cell">
+                        <span className={`status-pill ${pillClass(app.status)}`}>
+                          {app.status}
+                        </span>
+                        <InterviewNote app={app} today={today} />
                       </span>
                       <div className="row-actions">
                         <button
@@ -660,7 +761,7 @@ function App() {
           role="dialog"
           aria-labelledby="add-modal-title"
         >
-          <section className="modal" onMouseDown={(e) => e.stopPropagation()}>
+          <section className="modal modal--wide" onMouseDown={(e) => e.stopPropagation()}>
             <h2 id="add-modal-title">Add application</h2>
             <label>
               Job link
@@ -730,6 +831,13 @@ function App() {
                 Reference
               </label>
             </div>
+            <DetailsFields
+              details={newDetails}
+              onChange={setNewDetails}
+              sourceOptions={sourceOptions}
+              today={today}
+              showInterviews={false}
+            />
             <label>
               Status
               <select
@@ -750,7 +858,7 @@ function App() {
               <button
                 className="primary-button"
                 onClick={handleAddApplication}
-                disabled={!newCompanyName.trim()}
+                disabled={!newCompanyName.trim() || !isValidEmail(newDetails.contact.email)}
               >
                 Add application
               </button>
@@ -767,7 +875,7 @@ function App() {
           role="dialog"
           aria-labelledby="edit-modal-title"
         >
-          <section className="modal" onMouseDown={(e) => e.stopPropagation()}>
+          <section className="modal modal--wide" onMouseDown={(e) => e.stopPropagation()}>
             <h2 id="edit-modal-title">Edit application</h2>
             <label>
               Job link
@@ -843,6 +951,12 @@ function App() {
                 Reference
               </label>
             </div>
+            <DetailsFields
+              details={editDetails}
+              onChange={setEditDetails}
+              sourceOptions={sourceOptions}
+              today={today}
+            />
             <div className="modal-actions">
               <button className="secondary-button" onClick={() => setEditingId(null)}>
                 Cancel
@@ -850,7 +964,7 @@ function App() {
               <button
                 className="primary-button"
                 onClick={handleSaveEdit}
-                disabled={!editCompanyName.trim() || !editDate}
+                disabled={!editCompanyName.trim() || !editDate || !isValidEmail(editDetails.contact.email)}
               >
                 Save changes
               </button>

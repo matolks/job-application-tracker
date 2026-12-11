@@ -5,3 +5,5 @@ export declare const LOCATIONS: string[];
 export declare const JOB_TITLES: string[];
 export declare function normalizeLocation(input: unknown): { location: string; custom: boolean };
 export declare function isKnownLocation(value: unknown): boolean;
+export declare const SOURCES: string[];
+export declare function normalizeSource(input: unknown): string;

@@ -140,6 +140,105 @@ test("CLI treats the same job link as a duplicate even with a different title", 
   assert.equal(run(dir, "add", "--company", "Acme", "--title", "Designer", "--link", "acme.com/jobs/8").ok, true);
 });
 
+test("a version 1 file loads unchanged, with the new fields empty", () => {
+  const dir = tempDir();
+  fs.writeFileSync(
+    path.join(dir, "applications.json"),
+    JSON.stringify({ format: "job-application-tracker", version: 1, revision: 4, applications: [sample] }),
+  );
+  const store = createStore({ dataDir: dir });
+  const [app] = store.read().applications;
+  assert.equal(app.companyName, "Acme");
+  assert.equal(app.status, "Applied");
+  assert.equal(app.source, "");
+  assert.deepEqual(app.contact, { name: "", title: "", email: "" });
+  assert.equal(app.notes, "");
+  assert.deepEqual(app.interviews, []);
+
+  // The first save marks the file as version 2 and backs up the old one.
+  const saved = store.write(store.read().applications);
+  assert.equal(saved.revision, 5);
+  assert.equal(JSON.parse(fs.readFileSync(store.dataFile, "utf8")).version, 2);
+  assert.equal(store.listBackups().length, 1);
+});
+
+test("interviews get unique ids and are sorted by date", () => {
+  const store = createStore({ dataDir: tempDir() });
+  store.write([
+    {
+      ...sample,
+      status: "Interviewing",
+      interviews: [
+        { id: 1, date: "2026-02-10", interviewer: "B" },
+        { id: 1, date: "2026-02-01", interviewer: "A", thankYouSent: "not a date" },
+        { date: "", interviewer: "C" },
+      ],
+    },
+  ]);
+  const [app] = store.read().applications;
+  assert.equal(app.status, "Interviewing");
+  assert.deepEqual(
+    app.interviews.map((i) => [i.interviewer, i.date, i.thankYouSent]),
+    [["A", "2026-02-01", ""], ["B", "2026-02-10", ""], ["C", "", ""]],
+  );
+  assert.equal(new Set(app.interviews.map((i) => i.id)).size, 3);
+});
+
+test("a file from a newer version is read but never overwritten", () => {
+  const dir = tempDir();
+  const file = path.join(dir, "applications.json");
+  const newer = JSON.stringify({ format: "job-application-tracker", version: 99, revision: 1, applications: [sample] });
+  fs.writeFileSync(file, newer);
+  const store = createStore({ dataDir: dir });
+  assert.equal(store.read().applications.length, 1);
+  assert.throws(() => store.write([]), (error) => error.code === "NEWER_FORMAT");
+  assert.equal(fs.readFileSync(file, "utf8"), newer);
+});
+
+test("CLI source, contact, notes and interviews", () => {
+  const dir = tempDir();
+  const added = run(
+    dir, "add", "--company", "Acme", "--title", "Engineer", "--date", "2026-01-02",
+    "--source", "linkedin", "--contact-name", "Jo Park", "--contact-email", "jo@acme.com",
+  );
+  assert.equal(added.application.source, "LinkedIn");
+  assert.equal(added.application.contact.name, "Jo Park");
+  const id = String(added.application.id);
+
+  assert.equal(run(dir, "update", id, "--contact-email", "nope").error.code, "INVALID_ARGUMENT");
+  const noted = run(dir, "update", id, "--contact-title", "Recruiter", "--append-note", "Recruiter replied");
+  assert.equal(noted.application.contact.name, "Jo Park");
+  assert.equal(noted.application.contact.title, "Recruiter");
+  assert.match(noted.application.notes, /^\d{4}-\d{2}-\d{2}: Recruiter replied$/);
+
+  const first = run(dir, "interview", "add", id, "--date", "2026-01-10", "--interviewer", "Sam Lee, Manager");
+  assert.equal(first.ok, true);
+  assert.deepEqual(first.statusChanged, { from: "Applied", to: "Interviewing" });
+  assert.equal(first.interview.id, 1);
+  const again = run(dir, "interview", "add", id, "--date", "2026-01-10", "--interviewer", "sam lee, manager");
+  assert.equal(again.error.code, "DUPLICATE");
+
+  assert.equal(run(dir, "thank-yous").count, 1);
+  assert.equal(run(dir, "stats").thankYousOwed.length, 1);
+  const thanked = run(dir, "interview", "update", id, "1", "--thank-you-sent", "2026-01-11");
+  assert.equal(thanked.interview.thankYouSent, "2026-01-11");
+  assert.equal(run(dir, "thank-yous").count, 0);
+
+  // A second application from another source that got no reply.
+  run(dir, "add", "--company", "Beta", "--title", "Engineer", "--source", "Handshake");
+  const stats = run(dir, "stats");
+  assert.equal(stats.byStatus.Interviewing, 1);
+  assert.equal(stats.responseRate, 0.5);
+  const linkedIn = stats.bySource.find((s) => s.source === "LinkedIn");
+  assert.deepEqual([linkedIn.submitted, linkedIn.responded, linkedIn.responseRate], [1, 1, 1]);
+  assert.equal(stats.bySource.find((s) => s.source === "Handshake").responseRate, 0);
+
+  assert.equal(run(dir, "list", "--source", "LINKEDIN").count, 1);
+  assert.equal(run(dir, "list", "--search", "jo park").count, 1);
+  assert.equal(run(dir, "interview", "delete", id, "1").deleted.interviewer, "Sam Lee, Manager");
+  assert.equal(run(dir, "interview", "delete", id, "1").error.code, "NOT_FOUND");
+});
+
 test("skill copy of the store matches core", () => {
   execFileSync(process.execPath, [path.join(root, "scripts", "build-skill.mjs"), "--check"]);
 });

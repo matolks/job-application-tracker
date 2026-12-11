@@ -11,8 +11,10 @@ import os from "node:os";
 import path from "node:path";
 
 export const FORMAT = "job-application-tracker";
-export const CURRENT_VERSION = 1;
-export const STATUSES = ["Saved", "Applied", "Accepted", "Rejected", "Ghosted"];
+// Version 2 added interviews, notes, source, a contact and the Interviewing
+// status. Version 1 files load as they are; the new fields start empty.
+export const CURRENT_VERSION = 2;
+export const STATUSES = ["Saved", "Applied", "Interviewing", "Accepted", "Rejected", "Ghosted"];
 
 const DATA_FILE_NAME = "applications.json";
 const LOCK_FILE_NAME = "applications.lock";
@@ -68,10 +70,55 @@ export function normalizeWebsite(raw) {
   }
 }
 
+const text = (field) => (typeof field === "string" ? field.trim() : "");
+const isoOrEmpty = (field) => (isIsoDate(text(field)) ? text(field) : "");
+
+// One person to follow up with, like a recruiter or the referral.
+export function normalizeContact(value) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return { name: text(source.name), title: text(source.title), email: text(source.email) };
+}
+
+// A single interview. thankYouSent is the date the thank-you went out, or ""
+// if it hasn't yet. The date can be "" when it isn't known.
+function normalizeInterview(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const id = Number(value.id);
+  return {
+    id: Number.isInteger(id) && id > 0 ? id : 0,
+    date: isoOrEmpty(value.date),
+    interviewer: text(value.interviewer),
+    thankYouSent: isoOrEmpty(value.thankYouSent),
+    notes: text(value.notes),
+  };
+}
+
+// Oldest first, undated last. Every interview gets an id that's unique
+// within its application, so the skill and the app can point at one.
+export function normalizeInterviews(list) {
+  if (!Array.isArray(list)) return [];
+  const interviews = list.map(normalizeInterview).filter(Boolean);
+  const seen = new Set();
+  let nextId = interviews.reduce((max, i) => Math.max(max, i.id), 0) + 1;
+  for (const interview of interviews) {
+    if (!interview.id || seen.has(interview.id)) interview.id = nextId++;
+    seen.add(interview.id);
+  }
+  return interviews.sort(
+    (a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.id - b.id,
+  );
+}
+
+// Interviews whose date has passed with no thank-you recorded.
+export function thankYousOwed(application, today = todayIsoDate()) {
+  return (application.interviews ?? []).filter(
+    (i) => i.date && i.date <= today && !i.thankYouSent,
+  );
+}
+
 export function normalizeApplication(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const id = Number(value.id);
-  const text = (field) => (typeof field === "string" ? field.trim() : "");
   const dateApplied = text(value.dateApplied);
   return {
     id: Number.isFinite(id) ? id : Date.now(),
@@ -84,6 +131,10 @@ export function normalizeApplication(value) {
     coverLetter: Boolean(value.coverLetter),
     reference: Boolean(value.reference),
     status: VALID_STATUSES.has(value.status) ? value.status : "Saved",
+    source: text(value.source),
+    contact: normalizeContact(value.contact),
+    notes: typeof value.notes === "string" ? value.notes.trim() : "",
+    interviews: normalizeInterviews(value.interviews),
   };
 }
 
@@ -104,6 +155,7 @@ function emptyState() {
   return {
     format: FORMAT,
     version: CURRENT_VERSION,
+    fileVersion: CURRENT_VERSION,
     revision: 0,
     updatedAt: null,
     applications: [],
@@ -193,10 +245,23 @@ export function createStore({ dataDir = resolveDataDir() } = {}) {
     return {
       format: FORMAT,
       version: CURRENT_VERSION,
+      fileVersion: Number.isInteger(parsed.version) ? parsed.version : 1,
       revision: Number.isInteger(parsed.revision) ? parsed.revision : 0,
       updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : null,
       applications,
     };
+  }
+
+  // A file saved by a newer version may hold fields this one doesn't know.
+  // Saving over it would drop them, so refuse instead.
+  function assertWritable(current) {
+    if ((current.fileVersion ?? CURRENT_VERSION) > CURRENT_VERSION) {
+      throw new TrackerError(
+        "NEWER_FORMAT",
+        `The data file was saved by a newer version of the tracker (format ${current.fileVersion}). Update this copy before making changes.`,
+        { fileVersion: current.fileVersion, supportedVersion: CURRENT_VERSION },
+      );
+    }
   }
 
   function backupPayload(state, backupType) {
@@ -256,8 +321,12 @@ export function createStore({ dataDir = resolveDataDir() } = {}) {
   }
 
   function commit(current, applications, backupType) {
+    assertWritable(current);
     const normalized = normalizeApplications(applications);
-    if (JSON.stringify(normalized) === JSON.stringify(current.applications)) {
+    if (
+      current.fileVersion === CURRENT_VERSION &&
+      JSON.stringify(normalized) === JSON.stringify(current.applications)
+    ) {
       return current;
     }
     backupCurrent(current, backupType);
@@ -269,7 +338,7 @@ export function createStore({ dataDir = resolveDataDir() } = {}) {
       applications: normalized,
     };
     writeJsonAtomic(dataFile, next);
-    return next;
+    return { ...next, fileVersion: CURRENT_VERSION };
   }
 
   return {

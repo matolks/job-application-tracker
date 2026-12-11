@@ -1,4 +1,27 @@
-export type ApplicationStatus = "Saved" | "Applied" | "Accepted" | "Rejected" | "Ghosted";
+export type ApplicationStatus =
+  | "Saved"
+  | "Applied"
+  | "Interviewing"
+  | "Accepted"
+  | "Rejected"
+  | "Ghosted";
+
+export type Contact = {
+  name: string;
+  title: string;
+  email: string;
+};
+
+export type Interview = {
+  id: number;
+  // YYYY-MM-DD, or "" when the date isn't known.
+  date: string;
+  // Free text, like "Sam Lee, Engineering Manager".
+  interviewer: string;
+  // The date the thank-you went out, or "" if it hasn't.
+  thankYouSent: string;
+  notes: string;
+};
 
 export type JobApplication = {
   id: number;
@@ -11,6 +34,11 @@ export type JobApplication = {
   coverLetter: boolean;
   reference: boolean;
   status: ApplicationStatus;
+  // How the job was found, like "LinkedIn" or "Referral".
+  source?: string;
+  contact?: Contact;
+  notes?: string;
+  interviews?: Interview[];
 };
 
 export type PersistedAppState = {

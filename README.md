@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="Screenshots/Main.png" width="840" alt="The desktop app showing applications grouped by location" />
+  <img src="Screenshots/Main.png" width="840" alt="The desktop app showing interviews, sources and thank-yous owed, grouped by location" />
 </p>
 
 ## What it is
@@ -57,6 +57,8 @@ After that, open it again with `npm start` from the project folder. To update, r
 - **Job title** suggests titles you've used before and common ones, but you can type anything.
 - **Company logos** come from the company's website, taken from the job link or from the optional website field. Job boards like LinkedIn or Greenhouse don't count as the company's site. With no website, the app shows the company's initials.
 - **Location filter** above the table shows one place at a time.
+- **Interviews** are logged per application, each with a date, the interviewer and when you sent a thank-you. Adding one moves the application to Interviewing. A row shows "Thank-you owed" once an interview has passed without one, or the date of the next interview.
+- **Source, contact and notes:** where you found the job (LinkedIn, Handshake, a referral and so on), one person to follow up with, and anything else worth remembering. Search looks in all three.
 
 Changes your assistant makes show up in the open window, with a short "Updated outside the app" note in the header.
 
@@ -70,11 +72,16 @@ Copy the skill folder into your assistant's skills folder, as in the quick start
 
 - "I applied to Stripe for Backend Engineer, remote, with a cover letter."
 - "Datadog rejected me."
+- "I have a phone screen with Formlabs on Tuesday with Sam Lee, the engineering manager."
+- "Which thank-you notes do I still owe?"
+- "Which sources are actually getting me replies?"
 - "Save this job for later: https://example.com/jobs/123"
 - "Find me backend jobs in Boston and save the ones I pick."
 - "How's my job search going this month?"
 - "Mark anything I haven't heard back from in 30 days as ghosted."
-- "Check my email and log any applications I forgot to add." (only if your assistant can read your email)
+- "Check my email and fill in my interviews and recruiter contacts." (only if your assistant can read your email)
+
+If your assistant has a mail connector, such as Gmail, the skill can look up application confirmations, interview invites, recruiter contacts, thank-yous you sent and rejections. It shows you the changes it found and makes them only after you say yes. It never sends mail, and the tracker itself never connects to your email.
 
 ## Your data
 
@@ -89,6 +96,8 @@ To undo a mistake, ask your assistant to "restore my last backup", or use **Sett
 To keep your data somewhere else, such as a synced folder, set `JOB_TRACKER_DIR` to that folder. The skill and `npm start` read it from your terminal. An installed app opened from the Dock or Start menu doesn't, so it always uses the default folder.
 
 Used the app before version 1.2? Your old data moves over automatically the first time you open the new version.
+
+Version 1.3 adds interviews, notes, a source and a contact to each application. Your existing data loads as it is. Once it's saved by 1.3, update every copy of the skill too (copy the folder again), since older copies would drop the new details. From 1.3 on, the app and the skill won't save over a file written by a newer version.
 
 ## Troubleshooting
 

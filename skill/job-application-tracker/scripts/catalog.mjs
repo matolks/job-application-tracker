@@ -338,3 +338,49 @@ export function normalizeLocation(input) {
 export function isKnownLocation(value) {
   return typeof value === "string" && BY_KEY.get(key(value)) === value;
 }
+
+// Where a job was found. Kept short so "how did I find this" can be counted
+// later, like which sources actually get replies. Anything else is kept as
+// typed.
+export const SOURCES = [
+  "LinkedIn",
+  "Handshake",
+  "Indeed",
+  "Company site",
+  "Referral",
+  "Career fair",
+  "Recruiter",
+  "Glassdoor",
+  "Wellfound",
+  "ZipRecruiter",
+  "Job board",
+  "Other",
+];
+
+const SOURCE_ALIASES = {
+  "linked in": "LinkedIn",
+  li: "LinkedIn",
+  "company website": "Company site",
+  "company careers page": "Company site",
+  "careers page": "Company site",
+  "careers site": "Company site",
+  website: "Company site",
+  "employee referral": "Referral",
+  referred: "Referral",
+  "job fair": "Career fair",
+  "career expo": "Career fair",
+  "recruiter reached out": "Recruiter",
+  "angellist": "Wellfound",
+  "angel list": "Wellfound",
+  "zip recruiter": "ZipRecruiter",
+};
+
+// "linkedin" and "LinkedIn " become "LinkedIn"; anything unknown is kept as
+// typed, just trimmed.
+export function normalizeSource(input) {
+  const text = typeof input === "string" ? input.trim().replace(/\s+/g, " ") : "";
+  if (!text) return "";
+  const key = text.toLowerCase();
+  const known = SOURCES.find((s) => s.toLowerCase() === key);
+  return known ?? SOURCE_ALIASES[key] ?? text;
+}
