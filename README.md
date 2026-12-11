@@ -9,7 +9,7 @@ Everything stays on your computer.
 ## What you need
 
 - An AI assistant that can use skills and run on your computer, such as [Claude Code](https://claude.com/claude-code)
-- [Node.js](https://nodejs.org) 18 or newer
+- [Node.js](https://nodejs.org) 18 or newer for the skill (the desktop app needs 22.12 or newer)
 
 ## Install
 
@@ -40,13 +40,15 @@ Your applications are saved in a folder called `.job-application-tracker` in you
 
 If you'd rather see your applications in a window, there's also a desktop app. It uses the same data, so anything your assistant logs shows up there straight away.
 
-To build it, install Node.js and run:
+To build it, install Node.js 22.12 or newer, then in the project folder run:
 
 ```bash
-npm install
-npm run dist:win   # Windows: the installer appears in release/
-npm run dist:mac   # Mac: the installer appears in release/
+npm install        # needed once after every fresh clone
+npm run dist:mac   # Mac: makes an installer (.dmg) in release/
+npm run dist:win   # Windows: makes an installer (.exe) in release/
 ```
+
+Building doesn't open the app. Open the installer in `release/`, install the app like any other, and start it from Applications (Mac) or the Start menu (Windows).
 
 Used the desktop app before version 1.2? Your old data is moved over automatically the first time you open the new version.
 
@@ -55,8 +57,10 @@ Used the desktop app before version 1.2? Your old data is moved over automatical
 ```bash
 npm install
 npm test          # run the tests
-npm run desktop   # run the desktop app in development
+npm run desktop   # open the desktop app in development mode
 ```
+
+`npm run desktop` starts a dev server on port 5173 and opens the app window once it's ready. The first run also downloads Electron (about 100 MB), so give it a minute. Quit the app to stop both.
 
 All the saving and loading code is in `core/store.js`, and both the skill and the app use it. After you change it, run `npm run build:skill` so the skill gets the updated copy.
 

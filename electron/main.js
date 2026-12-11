@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const DEV_SERVER_URL =
-  process.env.VITE_DEV_SERVER_URL ?? "http://localhost:5173";
+  process.env.VITE_DEV_SERVER_URL ?? "http://127.0.0.1:5173";
 
 const RENDERER_DIST = path.join(__dirname, "../dist");
 
@@ -114,6 +114,8 @@ async function createWindow() {
   });
   mainWindow.once("ready-to-show", () => {
     mainWindow?.show();
+    // Started from a terminal, the window can open behind it on macOS.
+    if (!app.isPackaged) app.focus({ steal: true });
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("will-navigate", (event) => {
@@ -220,6 +222,15 @@ app.whenReady().then(async () => {
   await migrateLegacyData();
   watchDataFile();
   await createWindow();
+}).catch((error) => {
+  // Without this, a failed start leaves Electron running with no window.
+  console.error("The desktop app could not start:", error);
+  if (app.isPackaged) {
+    dialog.showErrorBox("Job Application Tracker could not start", String(error?.message ?? error));
+  } else {
+    console.error(`Is the dev server running at ${DEV_SERVER_URL}? Start the app with: npm run desktop`);
+  }
+  app.exit(1);
 });
 app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) {
