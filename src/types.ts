@@ -62,3 +62,42 @@ export type BackupCleanupResult = {
   keptCount: number;
   backupDir: string;
 };
+// The job search profile as the Settings screen edits it. The file can hold
+// more (experience thresholds and anything the skill adds); those stay as
+// they are when Settings saves.
+export type WatchedBoard = { name: string; ats: string; slug: string };
+
+export type SearchProfileForm = {
+  roles: { titles: string[]; keywords: string[]; excludeTitles: string[] };
+  skills: string[];
+  locations: { preferred: string[]; acceptable: string[] };
+  companies: { include: string[]; skip: string[]; watch: WatchedBoard[] };
+  experience: { years: number };
+  maxAgeDays: number;
+  includeInternships: boolean;
+  about: string;
+};
+
+export type SearchProfileState = {
+  exists: boolean;
+  // The file is there but isn't valid JSON.
+  broken: boolean;
+  // Changes whenever the file does, so a save can't overwrite a change the
+  // skill made in the meantime.
+  version: string | null;
+  previousExists: boolean;
+  form: SearchProfileForm | null;
+  path: string;
+};
+
+export type Resume = {
+  id: string;
+  file: string;
+  label: string;
+  addedAt: string;
+  isDefault: boolean;
+  path: string;
+  size: number;
+};
+
+export type SearchCallResult<T> = ({ ok: true } & T) | { ok: false; code: string; message: string };

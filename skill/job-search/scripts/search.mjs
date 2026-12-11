@@ -13,6 +13,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { TrackerError, createStore, nextApplicationId, normalizeWebsite, resolveDataDir, todayIsoDate } from "./store.mjs";
 import { normalizeLocation } from "./catalog.mjs";
+import { SearchFilesError, createSearchFiles } from "./search-files.mjs";
 import {
   ALERT_SENDERS,
   BOARD_ATS,
@@ -39,14 +40,18 @@ Commands
   score     --in FILE [--out FILE]   Score candidate jobs against the profile and the tracker
   save      --in SCORED (--pick 1,3,5 | --all) [--dry-run]
                                      Add picked jobs to the tracker as Saved
-  where                              Show where the profile and tracker data live
+  resumes   [--add FILE [--label NAME]] [--default ID|NAME]
+                                     List saved resumes (the default first), add one, or pick the default
+  where                              Show where the profile, resumes and tracker data live
 
 Options
   --profile FILE   Use this profile instead of the default
   --all-titles     (boards, board) Keep every job, not just ones whose title fits the profile
   --today DATE     (score) Score as if today were DATE (for tests)
+  --label NAME     (resumes --add) What the resume is for, like "Applied AI"
 
-Profile: $JOB_TRACKER_DIR/search-profile.json, or ~/.job-application-tracker/search-profile.json`;
+Profile: $JOB_TRACKER_DIR/search-profile.json, or ~/.job-application-tracker/search-profile.json
+Resumes: the resumes folder next to it. The desktop app's Settings edits both.`;
 
 const OPTIONS = {
   profile: { type: "string" },
@@ -59,6 +64,8 @@ const OPTIONS = {
   "all-titles": { type: "boolean" },
   "dry-run": { type: "boolean" },
   today: { type: "string" },
+  label: { type: "string" },
+  default: { type: "string" },
   help: { type: "boolean" },
   add: { type: "string", multiple: true },
   remove: { type: "string", multiple: true },
@@ -115,7 +122,7 @@ function writeJson(file, value) {
 function loadProfile(values) {
   const file = profilePath(values);
   if (!fs.existsSync(file)) {
-    fail("NO_PROFILE", `No search profile at ${file}. Build one from the user's resume (see SKILL.md), or run "profile --init" to start from the example.`, { profilePath: file });
+    fail("NO_PROFILE", `No search profile at ${file}. Build one from the user's resume (run "resumes" for the ones they saved; see SKILL.md), or run "profile --init" to start from the example.`, { profilePath: file });
   }
   const { profile, problems } = normalizeProfile(readJson(file, "search profile"));
   return { file, profile, problems };
@@ -215,8 +222,14 @@ const commands = {
     let previous;
     if (!dryRun && result.changes.length) {
       previous = path.join(path.dirname(file), "search-profile.previous.json");
-      fs.copyFileSync(file, previous);
-      writeJson(file, result.profile);
+      if (values.profile) {
+        fs.copyFileSync(file, previous);
+        writeJson(file, result.profile);
+      } else {
+        // Same save the desktop app uses: keeps the previous version and a
+        // dated copy in backups/.
+        createSearchFiles().saveProfile(result.profile);
+      }
     }
     return { ok: true, dryRun, profilePath: file, changes: result.changes, unchanged: result.unchanged, problems, ...(previous ? { previous } : {}) };
   },
@@ -357,10 +370,49 @@ const commands = {
     return { ok: true, dryRun: Boolean(values["dry-run"]), saved, skipped, dataFile: store.dataFile };
   },
 
+  resumes(values) {
+    const files = createSearchFiles();
+    const pick = (key) => {
+      const all = files.listResumes();
+      const needle = key.trim().toLowerCase();
+      const found =
+        all.find((r) => r.id === key.trim()) ??
+        all.find((r) => r.label.toLowerCase() === needle || r.file.toLowerCase() === needle) ??
+        all.filter((r) => r.label.toLowerCase().includes(needle)).at(0);
+      if (!found) fail("NOT_FOUND", `No saved resume matches "${key}". Run "resumes" to see them.`);
+      return found;
+    };
+    const added = [];
+    for (const file of values.add ?? []) {
+      added.push(files.addResume(path.resolve(file), { label: values.label }));
+    }
+    let madeDefault;
+    if (values.default) madeDefault = files.setDefaultResume(pick(values.default).id);
+    const resumes = files.listResumes();
+    return {
+      ok: true,
+      resumesDir: files.resumesDir,
+      default: resumes.find((r) => r.isDefault) ?? null,
+      resumes,
+      ...(added.length ? { added } : {}),
+      ...(madeDefault ? { madeDefault: madeDefault.label } : {}),
+      ...(resumes.length ? {} : { note: "No saved resumes. The user can add them in the desktop app's Settings, or point you to a file and you can add it with --add." }),
+    };
+  },
+
   where(values) {
     const file = profilePath(values);
     const store = createStore();
-    return { ok: true, profilePath: file, profileExists: fs.existsSync(file), dataFile: store.dataFile, example: path.join(skillDir, "profile.example.json") };
+    const files = createSearchFiles();
+    return {
+      ok: true,
+      profilePath: file,
+      profileExists: fs.existsSync(file),
+      resumesDir: files.resumesDir,
+      resumes: files.listResumes().length,
+      dataFile: store.dataFile,
+      example: path.join(skillDir, "profile.example.json"),
+    };
   },
 };
 
@@ -386,7 +438,7 @@ async function main() {
 }
 
 main().catch((error) => {
-  const known = error instanceof TrackerError;
+  const known = error instanceof TrackerError || error instanceof SearchFilesError;
   print({
     ok: false,
     error: {

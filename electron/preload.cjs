@@ -14,6 +14,25 @@ contextBridge.exposeInMainWorld("appStorage", {
   getLogo: (domain) => ipcRenderer.invoke("logo:get", domain),
   getSettings: () => ipcRenderer.invoke("settings:get"),
   setSettings: (changes) => ipcRenderer.invoke("settings:set", changes),
+  search: {
+    getProfile: () => ipcRenderer.invoke("search:get-profile"),
+    saveProfile: (form, version) => ipcRenderer.invoke("search:save-profile", form, version),
+    createProfile: () => ipcRenderer.invoke("search:create-profile"),
+    importProfile: () => ipcRenderer.invoke("search:import-profile"),
+    restorePreviousProfile: () => ipcRenderer.invoke("search:restore-previous-profile"),
+    listResumes: () => ipcRenderer.invoke("search:list-resumes"),
+    addResumes: () => ipcRenderer.invoke("search:add-resumes"),
+    renameResume: (id, label) => ipcRenderer.invoke("search:rename-resume", id, label),
+    setDefaultResume: (id) => ipcRenderer.invoke("search:set-default-resume", id),
+    removeResume: (id) => ipcRenderer.invoke("search:remove-resume", id),
+    openResume: (id) => ipcRenderer.invoke("search:open-resume", id),
+    openResumesFolder: () => ipcRenderer.invoke("search:open-resumes-folder"),
+    onProfileChange: (callback) => {
+      const listener = () => callback();
+      ipcRenderer.on("search:changed", listener);
+      return () => ipcRenderer.removeListener("search:changed", listener);
+    },
+  },
   onExternalChange: (callback) => {
     const listener = (_event, state) => callback(state);
     ipcRenderer.on("app-state:changed", listener);

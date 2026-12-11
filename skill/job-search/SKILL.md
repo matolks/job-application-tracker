@@ -25,6 +25,7 @@ node scripts/search.mjs <command> [options]
 | Pull one board | `board greenhouse <slug> --company "Name" --out board.json` (also `lever`, `ashby`) |
 | Score what you found | `score --in candidates.json --out scored.json` |
 | Save picks to the tracker | `save --in scored.json --pick 1,3,5` or `--all`, add `--dry-run` to preview |
+| Saved resumes | `resumes`, add one with `resumes --add FILE --label "Applied AI"`, pick the default with `resumes --default NAME` |
 | Where things live | `where` |
 
 Keep working files (candidates, scored results) in a temporary folder, not the user's documents.
@@ -33,7 +34,14 @@ Keep working files (candidates, scored results) in a temporary folder, not the u
 
 The profile says what to look for. It lives at `~/.job-application-tracker/search-profile.json` (or under `$JOB_TRACKER_DIR`). Run `profile` first. A `NO_PROFILE` error means there isn't one yet.
 
-**Building it from a resume.** Ask the user for their resume file, or read the one they point to. Then fill in:
+**Which resume.** Run `resumes` first. Users keep their resumes in the tracker's resumes folder, added from the desktop app's Settings or with `resumes --add`, and mark one as the default.
+
+- Use the default, unless the user names another ("use my AI resume"). Match the name they give against each resume's `label`, then its file name. If two could fit, ask which.
+- When they have several resumes for different kinds of roles, say which one you're building from. If they want the search to cover more than one, read each and merge them, the same way as a LinkedIn PDF below.
+- When there are none, ask for the file. Offer to keep a copy with `resumes --add FILE --label NAME` so next time they don't have to hand it over again.
+- Read the file at the `path` the command gives. Don't change, rename or delete resume files yourself; the user manages them in Settings.
+
+**Building it from a resume.** Read the resume chosen above. Then fill in:
 
 - `roles.titles`: the job titles to look for, from what they ask for and what the resume supports. `roles.keywords`: single words that count in a title (`embedded`, `backend`). `roles.excludeTitles`: words that rule a title out (`sales`, `technician`).
 - `skills`: languages, tools and areas that appear on the resume, spelled the way postings spell them (`C++`, `Linux`, `RTOS`, `PyTorch`). Only what the resume shows. Never add a skill, a project or experience the resume doesn't have.
@@ -64,7 +72,7 @@ Users add to their search over time: "also look for data engineer roles", "add B
    - `--watch greenhouse/stripe --company Stripe` to read a company's board directly (also `lever` and `ashby`), and `--unwatch stripe` to stop. Check the board address exists before adding it, for example by finding a posting on `boards.greenhouse.io/stripe` in a web search.
    - Options can repeat, so one request is one command: `edit --add "roles.titles=Data Engineer" --add "roles.keywords=data" --dry-run`.
 3. Show the user the `changes` lines in a sentence or two ("I'll add Data Engineer to your titles and data to your keywords") and save after they say OK by running the same command without `--dry-run`. A request that's already clear and small ("skip Amazon") can be saved straight away; say what changed.
-4. Fix anything in `problems`. The file before the change is kept as `search-profile.previous.json` next to the profile, so a change can be undone by copying it back.
+4. Fix anything in `problems`. The file before the change is kept as `search-profile.previous.json` next to the profile, and a dated copy goes in `backups/`. The user can undo a change with **Restore previous** in the desktop app's Settings, or you can copy the previous file back.
 
 To move a place between preferred and acceptable, remove it from one and add it to the other. Same rules as building the profile: add skills or experience only when the user says they have them.
 
@@ -130,4 +138,4 @@ Read `error.code`:
 
 ## Data
 
-The profile is `search-profile.json` and the tracker is `applications.json`, both in `~/.job-application-tracker` (or `$JOB_TRACKER_DIR`). Saving makes a backup first, as the tracker does. This skill carries its own copy of the tracker's storage code, so it works without the job-application-tracker skill installed, though the two are meant to be used together.
+The profile is `search-profile.json`, the resumes are in `resumes/` (with their names and the default in `resumes/resumes.json`), and the tracker is `applications.json`, all in `~/.job-application-tracker` (or `$JOB_TRACKER_DIR`). The desktop app's Settings shows and edits the same profile and resumes, so a change made there is what you'll read next time. Saving makes a backup first, as the tracker does. This skill carries its own copy of the tracker's storage code, so it works without the job-application-tracker skill installed, though the two are meant to be used together.
