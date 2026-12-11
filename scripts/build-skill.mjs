@@ -1,31 +1,22 @@
-// Copies core/store.js and the license into the skill folder, so the skill
-// works on its own when someone downloads just that folder.
+// Copies core/store.js, core/catalog.js and the license into each skill
+// folder, so a skill works on its own when someone downloads just that
+// folder. The job-search skill needs them to save jobs to the tracker.
 // With --check it changes nothing and just reports if the copy is stale.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const skillDir = path.join(root, "skill", "job-application-tracker");
-const header =
-  "// Copied from core/store.js by scripts/build-skill.mjs. Edit that file instead.\n";
+const skillDirs = ["job-application-tracker", "job-search"].map((name) => path.join(root, "skill", name));
+const copied = (file) =>
+  `// Copied from core/${file} by scripts/build-skill.mjs. Edit that file instead.\n` +
+  fs.readFileSync(path.join(root, "core", file), "utf8");
 
-const outputs = [
-  {
-    target: path.join(skillDir, "scripts", "store.mjs"),
-    content: header + fs.readFileSync(path.join(root, "core", "store.js"), "utf8"),
-  },
-  {
-    target: path.join(skillDir, "scripts", "catalog.mjs"),
-    content:
-      "// Copied from core/catalog.js by scripts/build-skill.mjs. Edit that file instead.\n" +
-      fs.readFileSync(path.join(root, "core", "catalog.js"), "utf8"),
-  },
-  {
-    target: path.join(skillDir, "LICENSE"),
-    content: fs.readFileSync(path.join(root, "LICENSE"), "utf8"),
-  },
-];
+const outputs = skillDirs.flatMap((skillDir) => [
+  { target: path.join(skillDir, "scripts", "store.mjs"), content: copied("store.js") },
+  { target: path.join(skillDir, "scripts", "catalog.mjs"), content: copied("catalog.js") },
+  { target: path.join(skillDir, "LICENSE"), content: fs.readFileSync(path.join(root, "LICENSE"), "utf8") },
+]);
 
 const check = process.argv.includes("--check");
 const stale = [];
@@ -40,4 +31,8 @@ if (check && stale.length) {
   console.error(`Skill files out of date: ${stale.join(", ")}. Run npm run build:skill.`);
   process.exit(1);
 }
-console.log(check ? "Skill files up to date." : `Skill built in ${path.relative(root, skillDir)}`);
+console.log(
+  check
+    ? "Skill files up to date."
+    : `Skills built in ${skillDirs.map((d) => path.relative(root, d)).join(", ")}`,
+);

@@ -69,7 +69,7 @@ Each application can also hold:
 
 ## Saving jobs from a search
 
-This skill does not search for jobs. When the user finds jobs some other way, such as your web search, another skill or a job-board tool, this is where they get saved.
+This skill does not search for jobs. The companion job-search skill does (it saves its picks here as Saved), and so can your own web search or a job-board tool. When jobs come from somewhere other than the job-search skill, this is where they get saved.
 
 1. Show the user what you found. Save only the jobs they pick, unless they ask you to save all of them.
 2. Add each one with `--status Saved` and its link: `add --company "..." --title "..." --location "..." --link "<job posting url>" --status Saved`. Use the posting's own page as the link, not a search results page.
