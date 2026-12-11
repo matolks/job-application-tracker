@@ -14,6 +14,7 @@ export type JobApplication = {
 
 export type PersistedAppState = {
   version: number;
+  revision?: number;
   applications: JobApplication[];
 };
 

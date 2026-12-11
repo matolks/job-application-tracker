@@ -1,0 +1,136 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createStore } from "../core/store.js";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const cli = path.join(root, "skill", "job-application-tracker", "scripts", "tracker.mjs");
+
+function tempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "jat-test-"));
+}
+
+function run(dir, ...args) {
+  try {
+    const out = execFileSync(process.execPath, [cli, ...args], {
+      env: { ...process.env, JOB_TRACKER_DIR: dir },
+      encoding: "utf8",
+    });
+    return JSON.parse(out);
+  } catch (error) {
+    return JSON.parse(error.stdout);
+  }
+}
+
+const sample = {
+  id: 1,
+  dateApplied: "2026-01-02",
+  companyName: "Acme",
+  jobTitle: "Engineer",
+  location: "Remote",
+  link: "",
+  coverLetter: false,
+  reference: false,
+  status: "Applied",
+};
+
+test("missing data file reads as empty at revision 0", () => {
+  const store = createStore({ dataDir: tempDir() });
+  const state = store.read();
+  assert.equal(state.revision, 0);
+  assert.deepEqual(state.applications, []);
+});
+
+test("writes bump the revision and identical writes are no-ops", () => {
+  const store = createStore({ dataDir: tempDir() });
+  assert.equal(store.write([sample]).revision, 1);
+  assert.equal(store.write([sample]).revision, 1);
+  assert.equal(store.write([{ ...sample, status: "Rejected" }]).revision, 2);
+});
+
+test("a stale expectedRevision is rejected without writing", () => {
+  const store = createStore({ dataDir: tempDir() });
+  store.write([sample]);
+  store.update((apps) => [...apps, { ...sample, id: 2, companyName: "Other" }]);
+  assert.throws(
+    () => store.write([], { expectedRevision: 1 }),
+    (error) => error.code === "CONFLICT" && error.details.state.applications.length === 2,
+  );
+  assert.equal(store.read().applications.length, 2);
+});
+
+test("each change leaves a backup that restore --latest brings back", () => {
+  const store = createStore({ dataDir: tempDir() });
+  store.write([sample]);
+  store.reset();
+  assert.equal(store.read().applications.length, 0);
+  const result = store.restoreLatestBackup();
+  assert.equal(result.state.applications.length, 1);
+});
+
+test("a corrupt data file is reported, then quarantined on restore", () => {
+  const store = createStore({ dataDir: tempDir() });
+  store.write([sample]);
+  store.write([sample, { ...sample, id: 2 }]);
+  fs.writeFileSync(store.dataFile, "{not json");
+  assert.throws(() => store.read(), (error) => error.code === "CORRUPT");
+  store.restoreLatestBackup();
+  assert.equal(store.read().applications.length, 1);
+  assert.ok(fs.readdirSync(store.backupDir).some((f) => f.startsWith("corrupt-applications-")));
+});
+
+test("imports old SQLite app state once", async (t) => {
+  let sqlite;
+  try {
+    sqlite = await import("node:sqlite");
+  } catch {
+    t.skip("node:sqlite not available");
+    return;
+  }
+  const dir = tempDir();
+  const legacy = path.join(dir, "legacy.sqlite");
+  const db = new sqlite.DatabaseSync(legacy);
+  db.exec("CREATE TABLE app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  db.prepare("INSERT INTO app_state (key, value) VALUES ('main', ?)").run(
+    JSON.stringify({ version: 1, applications: [sample] }),
+  );
+  db.close();
+  const store = createStore({ dataDir: path.join(dir, "data") });
+  const first = await store.migrateLegacySqlite([legacy]);
+  assert.equal(first.migrated, true);
+  assert.equal(store.read().applications[0].companyName, "Acme");
+  const second = await store.migrateLegacySqlite([legacy]);
+  assert.equal(second.migrated, false);
+});
+
+test("CLI add, duplicate guard, update, ghost and stats", () => {
+  const dir = tempDir();
+  const added = run(dir, "add", "--company", "Acme", "--title", "Engineer", "--date", "2026-01-02");
+  assert.equal(added.ok, true);
+  assert.equal(added.application.status, "Applied");
+
+  const dup = run(dir, "add", "--company", "acme", "--title", "engineer");
+  assert.equal(dup.error.code, "DUPLICATE");
+  assert.equal(dup.error.details.existing.id, added.application.id);
+
+  const updated = run(dir, "update", String(added.application.id), "--cover-letter", "--status", "saved");
+  assert.equal(updated.application.coverLetter, true);
+  assert.equal(updated.application.status, "Saved");
+  run(dir, "update", String(added.application.id), "--status", "Applied");
+
+  assert.equal(run(dir, "ghost", "--days", "30", "--dry-run").count, 1);
+  assert.equal(run(dir, "list", "--status", "Applied").count, 1);
+  assert.equal(run(dir, "ghost", "--days", "30").count, 1);
+  assert.equal(run(dir, "stats").byStatus.Ghosted, 1);
+
+  assert.equal(run(dir, "update", "999", "--status", "Rejected").error.code, "NOT_FOUND");
+  assert.equal(run(dir, "add", "--company", "X", "--title", "Y", "--date", "2026-02-30").error.code, "INVALID_DATE");
+});
+
+test("skill copy of the store matches core", () => {
+  execFileSync(process.execPath, [path.join(root, "scripts", "build-skill.mjs"), "--check"]);
+});
