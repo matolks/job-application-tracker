@@ -1,6 +1,31 @@
 # Job Application Tracker
 
-Desktop app for tracking job applications. Stores data locally in SQLite with JSON backup and restore.
+Track job applications by talking to your AI agent, with an optional desktop app for browsing them. Data stays on your machine in a single JSON file with automatic backups.
+
+## Editions
+
+| Edition | What you get | Needs |
+|---|---|---|
+| **Agent skill** (core) | Log, update, search and summarize applications by talking to Claude Code or another agent that supports `SKILL.md` skills. Can log applications from your email if the agent has email access. | Node.js 18+, an agent that runs locally |
+| **Desktop app** (optional) | A visual table with status tabs, search, grouping by location and backup tools. | Windows or macOS installer |
+
+Both editions read and write the same file, `~/.job-application-tracker/applications.json` (override with `JOB_TRACKER_DIR`). Changes made by the agent appear in an open desktop app straight away.
+
+## Install the skill
+
+Copy `skill/job-application-tracker/` into your agent's skills folder. For Claude Code:
+
+```bash
+cp -r skill/job-application-tracker ~/.claude/skills/
+```
+
+Then tell Claude things like "I just applied to Stripe for Backend Engineer" or "how's my job search going?". The command-line tool can also be run directly:
+
+```bash
+node skill/job-application-tracker/scripts/tracker.mjs --help
+```
+
+**Upgrading from desktop 1.1.1 or earlier:** the desktop app imports your old SQLite data automatically on first launch. With the skill only, run `tracker.mjs migrate` (needs Node 22.13+).
 
 ## Screenshots
 
@@ -36,7 +61,7 @@ Desktop app for tracking job applications. Stores data locally in SQLite with JS
 - **UI:** React
 - **Desktop runtime:** Electron
 - **Build tool:** Vite
-- **Database:** SQLite
+- **Storage:** JSON file shared by both editions (`core/store.js`)
 - **Styling:** CSS
 
 ## How to Run
@@ -50,6 +75,14 @@ npm install
 ```
 
 Then choose one:
+
+**Run the tests**
+
+```bash
+npm test
+```
+
+`core/store.js` is the single source for the data layer. After editing it, run `npm run build:skill` to refresh the skill's copy (`npm run build` fails if it is out of date).
 
 **Run in development**
 

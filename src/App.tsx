@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ExternalLink,
@@ -73,15 +73,26 @@ function App() {
   const [editReference, setEditReference] = useState(false);
   const [openActionId, setOpenActionId] = useState<number | null>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  // Revision of the data file that `applications` was last synced with.
+  const revisionRef = useRef(0);
+  // Bumped whenever state is replaced from disk; queued saves built on the
+  // older state are dropped so they cannot overwrite the newer data.
+  const epochRef = useRef(0);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const applyStoredState = useCallback((state: PersistedAppState, message?: string) => {
+    epochRef.current += 1;
+    revisionRef.current = state.revision ?? 0;
+    setApplications(state.applications);
+    if (message) setStorageMessage(message);
+  }, []);
 
   useEffect(() => {
     let ignore = false;
     async function loadApplications() {
       try {
-        const storedState = await window.appStorage.load();
-        if (!ignore && storedState?.applications) {
-          setApplications(storedState.applications);
-        }
+        const { state, warning } = await window.appStorage.load();
+        if (!ignore) applyStoredState(state, warning);
       } catch (error) {
         console.error(error);
         if (!ignore) setStorageMessage("Could not load saved applications.");
@@ -91,16 +102,41 @@ function App() {
     }
     loadApplications();
     return () => { ignore = true; };
-  }, []);
+  }, [applyStoredState]);
+
+  useEffect(() => {
+    return window.appStorage.onExternalChange((state) => {
+      if ((state.revision ?? 0) <= revisionRef.current) return;
+      applyStoredState(state, "Applications were updated outside the app.");
+    });
+  }, [applyStoredState]);
 
   useEffect(() => {
     if (!isLoaded) return;
-    const state: PersistedAppState = { ...EMPTY_APP_STATE, applications };
-    window.appStorage.save(state).catch((error) => {
-      console.error(error);
-      setStorageMessage("Could not save applications.");
+    const epoch = epochRef.current;
+    const snapshot = applications;
+    saveQueueRef.current = saveQueueRef.current.then(async () => {
+      if (epoch !== epochRef.current) return;
+      try {
+        const result = await window.appStorage.save({
+          ...EMPTY_APP_STATE,
+          revision: revisionRef.current,
+          applications: snapshot,
+        });
+        if (result.ok) {
+          revisionRef.current = Math.max(revisionRef.current, result.revision);
+        } else {
+          applyStoredState(
+            result.state,
+            "Applications were changed outside the app. Those changes were loaded; redo your last edit.",
+          );
+        }
+      } catch (error) {
+        console.error(error);
+        setStorageMessage("Could not save applications.");
+      }
     });
-  }, [applications, isLoaded]);
+  }, [applications, isLoaded, applyStoredState]);
 
   useEffect(() => {
     if (openActionId === null) return;
@@ -227,8 +263,7 @@ function App() {
   async function handleImportBackup() {
     const restoredState = await window.appStorage.importBackup();
     if (!restoredState) return;
-    setApplications(restoredState.applications);
-    setStorageMessage("Backup imported.");
+    applyStoredState(restoredState, "Backup imported.");
   }
 
   async function handleRestoreLatestBackup() {
@@ -237,8 +272,7 @@ function App() {
       setStorageMessage("No automatic backup found.");
       return;
     }
-    setApplications(restoredState.applications);
-    setStorageMessage("Latest automatic backup restored.");
+    applyStoredState(restoredState, "Latest automatic backup restored.");
   }
 
   async function handleOpenBackupFolder() {
@@ -256,9 +290,8 @@ function App() {
   }
 
   async function handleResetApplications() {
-    await window.appStorage.reset();
-    setApplications([]);
-    setStorageMessage("Applications reset.");
+    const emptyState = await window.appStorage.reset();
+    applyStoredState(emptyState, "Applications reset.");
     setIsSettingsOpen(false);
   }
 
