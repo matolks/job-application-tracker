@@ -361,7 +361,43 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.company-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.company-logo {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.company-logo--image {
+  background: #ffffff;
+  border: 1px solid var(--border);
+}
+
+.company-logo--image img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.company-logo--initials {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
 .company-name {
+  min-width: 0;
   font-weight: 700;
   font-size: 15px;
   white-space: nowrap;
@@ -587,8 +623,8 @@ button {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 28px;
+  gap: 16px;
+  padding: 26px 28px;
   border-radius: 24px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -617,7 +653,7 @@ button {
 .modal input[type='date'],
 .modal input:not([type]),
 .modal select {
-  height: 46px;
+  height: 44px;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   padding: 0 14px;
@@ -714,6 +750,99 @@ button {
   background: var(--surface-sunken);
 }
 
+/* Suggestions under the job title and location fields */
+.combobox-list {
+  position: fixed;
+  z-index: 200;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+}
+
+.combobox-option {
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.combobox-option.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.combobox-option--custom {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 8px 8px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.modal .field-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.4;
+}
+
+.modal .field-hint--warning {
+  color: var(--warning-text);
+}
+
+.custom-tag {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Location filter above the table */
+.table-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 0 10px;
+}
+
+.location-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-muted);
+}
+
+.location-filter select {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
 /* Settings modal */
 .settings-modal {
   width: min(540px, 100%);
@@ -723,6 +852,43 @@ button {
   color: var(--text-muted);
   font-size: 14px;
   line-height: 1.5;
+}
+
+.modal .setting-toggle {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.setting-toggle input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.setting-toggle strong {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.setting-toggle-note {
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .settings-action-list {

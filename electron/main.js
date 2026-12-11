@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -135,6 +135,116 @@ async function createWindow() {
     await mainWindow.loadURL(DEV_SERVER_URL);
   }
 }
+
+// App settings that only the desktop app uses. Kept apart from the
+// applications file, which the skill shares.
+const SETTINGS_DEFAULTS = { showLogos: true };
+
+function settingsPath() {
+  return path.join(app.getPath("userData"), "settings.json");
+}
+
+function readSettings() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
+    return {
+      showLogos: typeof saved.showLogos === "boolean" ? saved.showLogos : SETTINGS_DEFAULTS.showLogos,
+    };
+  } catch {
+    return { ...SETTINGS_DEFAULTS };
+  }
+}
+
+function writeSettings(settings) {
+  fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
+  fs.writeFileSync(settingsPath(), `${JSON.stringify(settings, null, 2)}\n`);
+}
+
+// Company logos. The only thing that leaves the computer is the company's
+// website name (like "stripe.com"), sent to Google's public icon service.
+// Each logo is saved in the data folder, so it's fetched once.
+const LOGO_DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+const LOGO_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico", "image/webp": "webp", "image/gif": "gif" };
+const LOGO_MAX_BYTES = 200 * 1024;
+const LOGO_RETRY_MS = 30 * 24 * 60 * 60 * 1000;
+const logoFailures = new Set();
+
+function logoDir() {
+  return path.join(store.dataDir, "logos");
+}
+
+function cachedLogo(domain) {
+  for (const [type, ext] of Object.entries(LOGO_TYPES)) {
+    const file = path.join(logoDir(), `${domain}.${ext}`);
+    if (fs.existsSync(file)) {
+      return `data:${type};base64,${fs.readFileSync(file).toString("base64")}`;
+    }
+  }
+  return null;
+}
+
+function recentlyMissing(domain) {
+  try {
+    const stat = fs.statSync(path.join(logoDir(), `${domain}.none`));
+    return Date.now() - stat.mtimeMs < LOGO_RETRY_MS;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchLogo(domain) {
+  const url = `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(domain)}`;
+  const response = await net.fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (response.status === 404) return { missing: true };
+  if (!response.ok) throw new Error(`Logo service answered ${response.status}`);
+  const type = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  const ext = LOGO_TYPES[type];
+  if (!ext) return { missing: true };
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length === 0 || bytes.length > LOGO_MAX_BYTES) return { missing: true };
+  return { type, ext, bytes };
+}
+
+async function getLogo(domain) {
+  if (typeof domain !== "string" || domain.length > 253 || !LOGO_DOMAIN.test(domain)) return null;
+  if (!readSettings().showLogos) return null;
+  const cached = cachedLogo(domain);
+  if (cached) return cached;
+  if (recentlyMissing(domain) || logoFailures.has(domain)) return null;
+  try {
+    const result = await fetchLogo(domain);
+    fs.mkdirSync(logoDir(), { recursive: true });
+    if (result.missing) {
+      fs.writeFileSync(path.join(logoDir(), `${domain}.none`), "");
+      return null;
+    }
+    fs.writeFileSync(path.join(logoDir(), `${domain}.${result.ext}`), result.bytes);
+    return `data:${result.type};base64,${result.bytes.toString("base64")}`;
+  } catch (error) {
+    // Offline or the service is down: try again next time the app starts.
+    console.warn(`Could not get the logo for ${domain}:`, error?.message ?? error);
+    logoFailures.add(domain);
+    return null;
+  }
+}
+
+ipcMain.handle("logo:get", (event, domain) => {
+  assertTrustedSender(event);
+  return getLogo(domain);
+});
+
+ipcMain.handle("settings:get", (event) => {
+  assertTrustedSender(event);
+  return readSettings();
+});
+
+ipcMain.handle("settings:set", (event, changes) => {
+  assertTrustedSender(event);
+  const next = readSettings();
+  if (changes && typeof changes.showLogos === "boolean") next.showLogos = changes.showLogos;
+  writeSettings(next);
+  return next;
+});
 
 ipcMain.handle("app-state:open-external", async (event, url) => {
   assertTrustedSender(event);

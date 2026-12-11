@@ -7,6 +7,7 @@ export type JobApplication = {
   jobTitle: string;
   location: string;
   link: string;
+  website?: string;
   coverLetter: boolean;
   reference: boolean;
   status: ApplicationStatus;

@@ -16,6 +16,12 @@ const outputs = [
     content: header + fs.readFileSync(path.join(root, "core", "store.js"), "utf8"),
   },
   {
+    target: path.join(skillDir, "scripts", "catalog.mjs"),
+    content:
+      "// Copied from core/catalog.js by scripts/build-skill.mjs. Edit that file instead.\n" +
+      fs.readFileSync(path.join(root, "core", "catalog.js"), "utf8"),
+  },
+  {
     target: path.join(skillDir, "LICENSE"),
     content: fs.readFileSync(path.join(root, "LICENSE"), "utf8"),
   },

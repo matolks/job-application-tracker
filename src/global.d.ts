@@ -1,5 +1,7 @@
 import type { PersistedAppState } from "./types";
 
+export type AppSettings = { showLogos: boolean };
+
 export type SaveResult =
   | { ok: true; revision: number }
   | { ok: false; conflict: true; state: PersistedAppState };
@@ -20,6 +22,9 @@ declare global {
         backupDir: string;
       }>;
       openExternal: (url: string) => Promise<void>;
+      getLogo: (domain: string) => Promise<string | null>;
+      getSettings: () => Promise<AppSettings>;
+      setSettings: (changes: Partial<AppSettings>) => Promise<AppSettings>;
       onExternalChange: (callback: (state: PersistedAppState) => void) => () => void;
     };
   }

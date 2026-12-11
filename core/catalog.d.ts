@@ -1,0 +1,7 @@
+// Types for catalog.js, so the desktop app's TypeScript can import it.
+export declare const REMOTE: string;
+export declare const US_STATES: Record<string, string>;
+export declare const LOCATIONS: string[];
+export declare const JOB_TITLES: string[];
+export declare function normalizeLocation(input: unknown): { location: string; custom: boolean };
+export declare function isKnownLocation(value: unknown): boolean;

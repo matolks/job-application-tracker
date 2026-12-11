@@ -19,11 +19,13 @@ node scripts/tracker.mjs <command> [options]
 
 | Task | Command |
 |---|---|
-| Log an application | `add --company "Stripe" --title "Backend Engineer" --location "Remote" --link "https://..." [--status Applied] [--date YYYY-MM-DD] [--cover-letter] [--reference]` |
+| Log an application | `add --company "Stripe" --title "Backend Engineer" --location "Remote" --link "https://..." [--website stripe.com] [--status Applied] [--date YYYY-MM-DD] [--cover-letter] [--reference]` |
 | Find applications | `list [--status Applied] [--search "stripe"] [--since 2026-11-01] [--limit 20]` |
 | Show one | `get <id>` |
 | Change status or fields | `update <id> --status Rejected` (any `add` field works; `--cover-letter false` clears a flag) |
 | Remove | `delete <id>` |
+| Job titles to reuse | `titles [--search "engineer"]` |
+| Standard spelling of a place | `locations --search "sf"` |
 | Summary | `stats [--stale-days 21]` |
 | Mark stale as ghosted | `ghost --days 30 --dry-run`, then `ghost --days 30` |
 | Backups | `backups`, `restore --latest`, `restore --file F`, `backup --out F` |
@@ -37,9 +39,12 @@ Statuses are `Saved`, `Applied`, `Accepted`, `Rejected` and `Ghosted` (case-inse
 1. **Updating a company.** When the user names a company ("Datadog rejected me"), run `list --search "<company>"` first to get the id. If several match, ask which one before changing anything.
 2. **Duplicates.** `add` refuses an entry whose link, or whose company and title, matches one already in the tracker. It returns the existing entry in `error.details.existing`, and `error.details.matchedOn` says which of the two matched. Usually the right move is `update` on that id. Pass `--allow-duplicate` only when the user confirms it is a separate application.
 3. **Missing details.** Company and title are required. If the user gives only a link, infer the company from the domain and ask for the title. Leave location empty rather than guessing.
-4. **Bulk changes.** For `ghost`, or several adds or updates at once, run the dry run or list the planned changes first and get the user's confirmation.
-5. **Reporting back.** Confirm in one line with company, title, status and date. For `stats`, lead with totals by status and the response rate, then the stale list.
-6. **Errors.** Read `error.code`:
+4. **Locations.** Write them as `City, ST` in the US (`Boston, MA`), `City, Country` elsewhere (`London, United Kingdom`), or `Remote`. Hybrid or on-site jobs go under their city. `add` and `update` convert common forms ("NYC", "boston ma", "Hybrid - Austin, TX") to the standard one. A `locationNote` in the result means the place isn't in the known list and was kept as typed; check `locations --search` for a standard spelling before moving on.
+5. **Titles.** Before adding, run `titles --search "<key word>"`. If the user already has the same job title under a slightly different name, reuse their existing title so applications stay consistent. Otherwise use the title as the posting writes it.
+6. **Website.** If you know the company's own website (not a job board like Greenhouse, Lever or LinkedIn), pass it with `--website example.com`. The desktop app uses it to show the company's logo. Leave it out when unsure.
+7. **Bulk changes.** For `ghost`, or several adds or updates at once, run the dry run or list the planned changes first and get the user's confirmation.
+8. **Reporting back.** Confirm in one line with company, title, status and date. For `stats`, lead with totals by status and the response rate, then the stale list.
+9. **Errors.** Read `error.code`:
    - `NOT_FOUND`: search again.
    - `DUPLICATE`: see step 2.
    - `CORRUPT`: tell the user and offer `restore --latest`.

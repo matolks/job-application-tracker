@@ -4,6 +4,7 @@ import {
   ExternalLink,
   FolderOpen,
   Info,
+  MapPin,
   Pencil,
   Plus,
   RotateCcw,
@@ -16,22 +17,53 @@ import {
 } from "lucide-react";
 import "./App.css";
 
+import { JOB_TITLES, LOCATIONS, isKnownLocation, normalizeLocation } from "../core/catalog.js";
+import { Combobox } from "./Combobox";
+import { CompanyLogo } from "./CompanyLogo";
+import { clearLogoRequests, companyFromLink, logoDomain, toDomain } from "./logo";
 import type { ApplicationStatus, JobApplication, PersistedAppState } from "./types";
 
 const STATUSES: ApplicationStatus[] = ["Saved", "Applied", "Accepted", "Rejected", "Ghosted"];
 const EMPTY_APP_STATE: PersistedAppState = { version: 1, applications: [] };
+const NO_LOCATION = "No location";
+const ALL_LOCATIONS = "";
 
-function inferCompanyName(rawLink: string): string {
-  try {
-    const url = new URL(rawLink.startsWith("http") ? rawLink : `https://${rawLink}`);
-    const firstPart = url.hostname.replace(/^www\./, "").split(".")[0];
-    return firstPart
-      .split("-")
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(" ");
-  } catch {
-    return "";
+// The standard spelling, so "nyc" and "New York, NY" land in one group.
+function locationKey(app: JobApplication): string {
+  return normalizeLocation(app.location ?? "").location || NO_LOCATION;
+}
+
+function compareLocations(a: string, b: string): number {
+  const rank = (value: string) => (value === "Remote" ? 0 : value === NO_LOCATION ? 2 : 1);
+  return rank(a) - rank(b) || a.localeCompare(b);
+}
+
+function customLocationLabel(text: string): string {
+  const { location, custom } = normalizeLocation(text);
+  return custom ? `Use "${location}" (not in the list)` : `Use ${location}`;
+}
+
+function LocationHint({ value }: { value: string }) {
+  // Only once the field has been tidied up, not while typing.
+  if (!value.trim() || isKnownLocation(value) || normalizeLocation(value).location !== value) {
+    return null;
   }
+  return (
+    <span className="field-hint">
+      <span className="custom-tag">Custom</span>
+      Not in the list of places, so check the spelling.
+    </span>
+  );
+}
+
+function WebsiteHint({ website, link, companyName }: { website: string; link: string; companyName: string }) {
+  if (website.trim()) {
+    return toDomain(website) ? null : (
+      <span className="field-hint field-hint--warning">Enter a website like stripe.com.</span>
+    );
+  }
+  const fromLink = logoDomain({ link, companyName });
+  return fromLink ? <span className="field-hint">Using {fromLink} from the job link.</span> : null;
 }
 
 // Today's date where the user is, not in UTC. Otherwise anything added in the
@@ -79,6 +111,7 @@ function App() {
   const [newCompanyName, setNewCompanyName] = useState("");
   const [newJobTitle, setNewJobTitle] = useState("");
   const [newLocation, setNewLocation] = useState("");
+  const [newWebsite, setNewWebsite] = useState("");
   const [newCoverLetter, setNewCoverLetter] = useState(false);
   const [newReference, setNewReference] = useState(false);
   const [newStatus, setNewStatus] = useState<ApplicationStatus>("Saved");
@@ -87,9 +120,12 @@ function App() {
   const [editCompanyName, setEditCompanyName] = useState("");
   const [editJobTitle, setEditJobTitle] = useState("");
   const [editLocation, setEditLocation] = useState("");
+  const [editWebsite, setEditWebsite] = useState("");
   const [editCoverLetter, setEditCoverLetter] = useState(false);
   const [editReference, setEditReference] = useState(false);
   const [editDate, setEditDate] = useState("");
+  const [locationFilter, setLocationFilter] = useState(ALL_LOCATIONS);
+  const [showLogos, setShowLogos] = useState(true);
   const [openActionId, setOpenActionId] = useState<number | null>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   // Which version of the data file this screen is showing.
@@ -122,6 +158,13 @@ function App() {
     loadApplications();
     return () => { ignore = true; };
   }, [applyStoredState]);
+
+  useEffect(() => {
+    window.appStorage
+      .getSettings()
+      .then((settings) => setShowLogos(settings.showLogos))
+      .catch((error) => console.error(error));
+  }, []);
 
   useEffect(() => {
     if (!storageMessage || isWarning) return;
@@ -198,26 +241,67 @@ function App() {
     return counts;
   }, [applications]);
 
+  // Places used in the applications with this status, for the filter.
+  const locationsInTab = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const app of applications) {
+      if (app.status !== activeStatus) continue;
+      const key = locationKey(app);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort(([a], [b]) => compareLocations(a, b));
+  }, [applications, activeStatus]);
+
+  const activeLocationFilter = locationsInTab.some(([location]) => location === locationFilter)
+    ? locationFilter
+    : ALL_LOCATIONS;
+
   const visibleApplications = useMemo(() => {
     const query = searchTerm.toLowerCase().trim();
     return applications.filter(
       (app) =>
         app.status === activeStatus &&
+        (activeLocationFilter === ALL_LOCATIONS || locationKey(app) === activeLocationFilter) &&
         (app.companyName.toLowerCase().includes(query) ||
           (app.jobTitle ?? "").toLowerCase().includes(query) ||
-          (app.location ?? "").toLowerCase().includes(query)),
+          locationKey(app).toLowerCase().includes(query)),
     );
-  }, [applications, activeStatus, searchTerm]);
+  }, [applications, activeStatus, activeLocationFilter, searchTerm]);
 
   const groupedApplications = useMemo(() => {
     const groups = new Map<string, JobApplication[]>();
     for (const app of visibleApplications) {
-      const key = app.location?.trim() || "No Location";
+      const key = locationKey(app);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(app);
     }
-    return groups;
+    return [...groups.entries()].sort(([a], [b]) => compareLocations(a, b));
   }, [visibleApplications]);
+
+  // Titles already used come first, most used first, then common ones.
+  const titleOptions = useMemo(() => {
+    const counts = new Map<string, { title: string; count: number }>();
+    for (const app of applications) {
+      const title = app.jobTitle?.trim();
+      if (!title) continue;
+      const entry = counts.get(title.toLowerCase()) ?? { title, count: 0 };
+      entry.count += 1;
+      counts.set(title.toLowerCase(), entry);
+    }
+    const used = [...counts.values()].sort((a, b) => b.count - a.count).map((e) => e.title);
+    const seen = new Set(used.map((t) => t.toLowerCase()));
+    return [...used, ...JOB_TITLES.filter((t) => !seen.has(t.toLowerCase()))];
+  }, [applications]);
+
+  // Known places, plus any custom ones already in use.
+  const locationOptions = useMemo(() => {
+    const custom = new Set<string>();
+    for (const app of applications) {
+      const { location, custom: isCustom } = normalizeLocation(app.location ?? "");
+      if (location && isCustom) custom.add(location);
+    }
+    return [...LOCATIONS, ...[...custom].sort()];
+  }, [applications]);
 
   const openActionApp = applications.find((a) => a.id === openActionId) ?? null;
 
@@ -237,7 +321,7 @@ function App() {
 
   function handleLinkChange(value: string) {
     setNewLink(value);
-    const inferred = inferCompanyName(value);
+    const inferred = companyFromLink(value);
     if (inferred) setNewCompanyName(inferred);
   }
 
@@ -248,8 +332,9 @@ function App() {
       dateApplied: todayIsoDate(),
       companyName: newCompanyName.trim(),
       jobTitle: newJobTitle.trim(),
-      location: newLocation.trim(),
+      location: normalizeLocation(newLocation).location,
       link: normalizeLink(newLink),
+      website: toDomain(newWebsite),
       coverLetter: newCoverLetter,
       reference: newReference,
       status: newStatus,
@@ -259,6 +344,7 @@ function App() {
     setNewCompanyName("");
     setNewJobTitle("");
     setNewLocation("");
+    setNewWebsite("");
     setNewCoverLetter(false);
     setNewReference(false);
     setNewStatus("Saved");
@@ -273,7 +359,8 @@ function App() {
     setEditLink(app.link);
     setEditCompanyName(app.companyName);
     setEditJobTitle(app.jobTitle ?? "");
-    setEditLocation(app.location ?? "");
+    setEditLocation(app.location ? normalizeLocation(app.location).location : "");
+    setEditWebsite(app.website ?? "");
     setEditCoverLetter(app.coverLetter);
     setEditReference(app.reference);
     setEditDate(app.dateApplied);
@@ -289,7 +376,8 @@ function App() {
               link: normalizeLink(editLink),
               companyName: editCompanyName.trim(),
               jobTitle: editJobTitle.trim(),
-              location: editLocation.trim(),
+              location: normalizeLocation(editLocation).location,
+              website: toDomain(editWebsite),
               coverLetter: editCoverLetter,
               reference: editReference,
               dateApplied: editDate,
@@ -298,6 +386,18 @@ function App() {
       ),
     );
     setEditingId(null);
+  }
+
+  async function handleToggleLogos(value: boolean) {
+    setShowLogos(value);
+    try {
+      const saved = await window.appStorage.setSettings({ showLogos: value });
+      setShowLogos(saved.showLogos);
+      clearLogoRequests();
+    } catch (error) {
+      console.error(error);
+      setStorageMessage("Could not save the setting.");
+    }
   }
 
   async function handleExportBackup() {
@@ -410,6 +510,25 @@ function App() {
       </header>
 
       <section>
+        {locationsInTab.length > 1 && (
+          <div className="table-toolbar">
+            <label className="location-filter">
+              <MapPin size={14} strokeWidth={2.4} aria-hidden />
+              <select
+                value={activeLocationFilter}
+                onChange={(e) => setLocationFilter(e.target.value)}
+                aria-label="Show applications in one place"
+              >
+                <option value={ALL_LOCATIONS}>All locations</option>
+                {locationsInTab.map(([location, count]) => (
+                  <option key={location} value={location}>
+                    {location} ({count})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         <div className="table-header table-grid">
           <span>Date</span>
           <span>Company</span>
@@ -428,7 +547,7 @@ function App() {
               {searchTerm ? ` matching "${searchTerm}"` : ""}.
             </div>
           ) : (
-            Array.from(groupedApplications.entries()).map(([location, apps], groupIndex) => (
+            groupedApplications.map(([location, apps], groupIndex) => (
               <div
                 key={location}
                 className={`location-group${groupIndex > 0 ? " location-group--gap" : ""}`}
@@ -440,8 +559,9 @@ function App() {
                   {apps.map((app) => (
                     <article className="application-row table-grid" key={app.id}>
                       <span className="date-text">{app.dateApplied}</span>
-                      <span className="company-name" title={app.companyName}>
-                        {app.companyName}
+                      <span className="company-cell" title={app.companyName}>
+                        {showLogos && <CompanyLogo app={app} />}
+                        <span className="company-name">{app.companyName}</span>
                       </span>
                       <span className="job-title-text" title={app.jobTitle}>
                         {app.jobTitle || <span className="muted">—</span>}
@@ -562,22 +682,35 @@ function App() {
               />
             </label>
             <label>
-              Job title
+              Company website
               <input
                 type="text"
+                value={newWebsite}
+                onChange={(e) => setNewWebsite(e.target.value)}
+                placeholder="Optional, for the logo, e.g. stripe.com"
+              />
+              <WebsiteHint website={newWebsite} link={newLink} companyName={newCompanyName} />
+            </label>
+            <label>
+              Job title
+              <Combobox
                 value={newJobTitle}
-                onChange={(e) => setNewJobTitle(e.target.value)}
-                placeholder="e.g. Senior Software Engineer"
+                onChange={setNewJobTitle}
+                options={titleOptions}
+                placeholder="Type or pick, e.g. Software Engineer"
               />
             </label>
             <label>
               Location
-              <input
-                type="text"
+              <Combobox
                 value={newLocation}
-                onChange={(e) => setNewLocation(e.target.value)}
-                placeholder="e.g. New York, NY or Remote"
+                onChange={setNewLocation}
+                options={locationOptions}
+                placeholder="Search places, e.g. Boston or Remote"
+                customLabel={customLocationLabel}
+                onCommit={(text) => setNewLocation(normalizeLocation(text).location)}
               />
+              <LocationHint value={newLocation} />
             </label>
             <div className="checkbox-row">
               <label>
@@ -654,22 +787,35 @@ function App() {
               />
             </label>
             <label>
-              Job title
+              Company website
               <input
                 type="text"
+                value={editWebsite}
+                onChange={(e) => setEditWebsite(e.target.value)}
+                placeholder="Optional, for the logo, e.g. stripe.com"
+              />
+              <WebsiteHint website={editWebsite} link={editLink} companyName={editCompanyName} />
+            </label>
+            <label>
+              Job title
+              <Combobox
                 value={editJobTitle}
-                onChange={(e) => setEditJobTitle(e.target.value)}
-                placeholder="e.g. Senior Software Engineer"
+                onChange={setEditJobTitle}
+                options={titleOptions}
+                placeholder="Type or pick, e.g. Software Engineer"
               />
             </label>
             <label>
               Location
-              <input
-                type="text"
+              <Combobox
                 value={editLocation}
-                onChange={(e) => setEditLocation(e.target.value)}
-                placeholder="e.g. New York, NY or Remote"
+                onChange={setEditLocation}
+                options={locationOptions}
+                placeholder="Search places, e.g. Boston or Remote"
+                customLabel={customLocationLabel}
+                onCommit={(text) => setEditLocation(normalizeLocation(text).location)}
               />
+              <LocationHint value={editLocation} />
             </label>
             <label>
               Date
@@ -722,12 +868,26 @@ function App() {
           aria-labelledby="settings-modal-title"
         >
           <section className="modal settings-modal" onMouseDown={(e) => e.stopPropagation()}>
-            <h2 id="settings-modal-title">Data and backups</h2>
+            <h2 id="settings-modal-title">Settings</h2>
             <p className="settings-copy">
               Your applications are saved on this computer, in the .job-application-tracker folder
               in your home folder. The Job Application Tracker skill uses the same file. A backup is
               made automatically before every change.
             </p>
+            <label className="setting-toggle">
+              <input
+                type="checkbox"
+                checked={showLogos}
+                onChange={(e) => handleToggleLogos(e.target.checked)}
+              />
+              <span>
+                <strong>Show company logos</strong>
+                <span className="setting-toggle-note">
+                  Gets each company's icon from Google's icon service by its website name, like
+                  stripe.com, and keeps a copy on this computer. Nothing else is sent.
+                </span>
+              </span>
+            </label>
             <div className="settings-action-list">
               <button onClick={handleExportBackup}>
                 <Save size={16} />

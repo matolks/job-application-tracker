@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld("appStorage", {
   openBackupFolder: () => ipcRenderer.invoke("app-state:open-backup-folder"),
   clearOldBackups: () => ipcRenderer.invoke("app-state:clear-old-backups"),
   openExternal: (url) => ipcRenderer.invoke("app-state:open-external", url),
+  getLogo: (domain) => ipcRenderer.invoke("logo:get", domain),
+  getSettings: () => ipcRenderer.invoke("settings:get"),
+  setSettings: (changes) => ipcRenderer.invoke("settings:set", changes),
   onExternalChange: (callback) => {
     const listener = (_event, state) => callback(state);
     ipcRenderer.on("app-state:changed", listener);

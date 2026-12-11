@@ -11,18 +11,24 @@ import {
   createStore,
   isIsoDate,
   nextApplicationId,
+  normalizeWebsite,
   todayIsoDate,
 } from "./store.mjs";
+import { JOB_TITLES, normalizeLocation } from "./catalog.mjs";
 
 const HELP = `Usage: node tracker.mjs <command> [options]
 
 Commands
   list      [--status S] [--search TEXT] [--since YYYY-MM-DD] [--limit N]
   get       <id>
-  add       --company C --title T [--location L] [--link URL] [--status S]
-            [--date YYYY-MM-DD] [--cover-letter] [--reference] [--allow-duplicate]
-  update    <id> [--company C] [--title T] [--location L] [--link URL] [--status S]
-            [--date YYYY-MM-DD] [--cover-letter true|false] [--reference true|false]
+  add       --company C --title T [--location L] [--link URL] [--website DOMAIN]
+            [--status S] [--date YYYY-MM-DD] [--cover-letter] [--reference]
+            [--allow-duplicate]
+  update    <id> [--company C] [--title T] [--location L] [--link URL] [--website DOMAIN]
+            [--status S] [--date YYYY-MM-DD] [--cover-letter true|false]
+            [--reference true|false]
+  titles    [--search TEXT]          Job titles already used, plus common ones
+  locations [--search TEXT]          Known locations, in the form to use
   delete    <id>
   stats     [--stale-days N]
   ghost     --days N [--dry-run]     Move Applied entries older than N days to Ghosted
@@ -44,6 +50,7 @@ const OPTIONS = {
   title: { type: "string" },
   location: { type: "string" },
   link: { type: "string" },
+  website: { type: "string" },
   date: { type: "string" },
   "cover-letter": { type: "string" },
   reference: { type: "string" },
@@ -139,6 +146,26 @@ function linkKey(raw) {
   }
 }
 
+// Locations are stored as "City, ST", "City, Country" or "Remote", so the
+// same place always groups together. Unknown places are kept as typed.
+function parseLocation(raw) {
+  if (raw === undefined) return undefined;
+  return normalizeLocation(raw);
+}
+
+function locationNote(parsed) {
+  return parsed && parsed.custom && parsed.location
+    ? { locationNote: `"${parsed.location}" isn't in the known locations list, so it was saved as typed. Run \`locations --search\` to check for the standard spelling.` }
+    : {};
+}
+
+function parseWebsite(raw) {
+  if (raw === undefined) return undefined;
+  const site = normalizeWebsite(raw);
+  if (raw.trim() && !site) fail("INVALID_ARGUMENT", "--website must be a domain like stripe.com.");
+  return site;
+}
+
 function sameText(a, b) {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
@@ -183,12 +210,14 @@ const commands = {
     const title = (values.title ?? "").trim();
     if (!company) fail("INVALID_ARGUMENT", "--company is required.");
     if (!title) fail("INVALID_ARGUMENT", "--title is required.");
+    const location = parseLocation(values.location ?? "");
     const entry = {
       dateApplied: parseDate(values.date) ?? todayIsoDate(),
       companyName: company,
       jobTitle: title,
-      location: (values.location ?? "").trim(),
+      location: location.location,
       link: normalizeLink(values.link),
+      website: parseWebsite(values.website) ?? "",
       coverLetter: parseBool(values["cover-letter"], "cover-letter") ?? false,
       reference: parseBool(values.reference, "reference") ?? false,
       status: parseStatus(values.status) ?? "Applied",
@@ -213,7 +242,7 @@ const commands = {
       added = { id: nextApplicationId(apps), ...entry };
       return [added, ...apps];
     });
-    return { ok: true, application: added };
+    return { ok: true, application: added, ...locationNote(location) };
   },
 
   update(store, values, positionals) {
@@ -221,8 +250,10 @@ const commands = {
     const changes = {};
     if (values.company !== undefined) changes.companyName = values.company.trim();
     if (values.title !== undefined) changes.jobTitle = values.title.trim();
-    if (values.location !== undefined) changes.location = values.location.trim();
+    const location = parseLocation(values.location);
+    if (location) changes.location = location.location;
     if (values.link !== undefined) changes.link = normalizeLink(values.link);
+    if (values.website !== undefined) changes.website = parseWebsite(values.website);
     if (values.status !== undefined) changes.status = parseStatus(values.status);
     if (values.date !== undefined) changes.dateApplied = parseDate(values.date);
     if (values["cover-letter"] !== undefined) changes.coverLetter = parseBool(values["cover-letter"], "cover-letter");
@@ -241,7 +272,7 @@ const commands = {
       }),
     );
     if (!after) fail("NOT_FOUND", `No application with id ${id}.`);
-    return { ok: true, before, application: after };
+    return { ok: true, before, application: after, ...locationNote(location) };
   },
 
   delete(store, values, positionals) {
@@ -252,6 +283,33 @@ const commands = {
       return apps.filter((a) => a.id !== id);
     });
     return { ok: true, deleted: removed };
+  },
+
+  titles(store, values) {
+    const query = (values.search ?? "").trim().toLowerCase();
+    const matches = (t) => !query || t.toLowerCase().includes(query);
+    const counts = new Map();
+    for (const a of store.read().applications) {
+      if (a.jobTitle) counts.set(a.jobTitle, (counts.get(a.jobTitle) ?? 0) + 1);
+    }
+    const used = [...counts.entries()]
+      .filter(([t]) => matches(t))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([title, count]) => ({ title, count }));
+    const usedLower = new Set(used.map((u) => u.title.toLowerCase()));
+    const common = JOB_TITLES.filter((t) => matches(t) && !usedLower.has(t.toLowerCase()));
+    return { ok: true, used, common };
+  },
+
+  locations(store, values) {
+    const query = (values.search ?? "").trim();
+    const known = query ? normalizeLocation(query) : null;
+    const used = [...new Set(store.read().applications.map((a) => a.location).filter(Boolean))].sort();
+    return {
+      ok: true,
+      ...(known ? { standardForm: known.location, isKnown: !known.custom } : {}),
+      used: query ? used.filter((l) => l.toLowerCase().includes(query.toLowerCase())) : used,
+    };
   },
 
   stats(store, values) {

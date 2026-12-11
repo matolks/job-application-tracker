@@ -50,10 +50,17 @@ After that, open it again with `npm start` from the project folder. To update, r
 <p align="center">
   <img src="Screenshots/Add-Application.png" width="410" alt="The Add application dialog" />
   &nbsp;
-  <img src="Screenshots/Database-Settings.png" width="410" alt="The Data and backups dialog" />
+  <img src="Screenshots/Database-Settings.png" width="410" alt="The Settings dialog" />
 </p>
 
+- **Location** is picked from a list of about 380 places, written as "Boston, MA", "London, United Kingdom" or "Remote", so the same place always groups together. Typing "nyc" or "Hybrid - Boston" finds the right one. A place that isn't listed can still be added, and is marked Custom.
+- **Job title** suggests titles you've used before and common ones, but you can type anything.
+- **Company logos** come from the company's website, taken from the job link or from the optional website field. Job boards like LinkedIn or Greenhouse don't count as the company's site. With no website, the app shows the company's initials.
+- **Location filter** above the table shows one place at a time.
+
 Changes your assistant makes show up in the open window, with a short "Updated outside the app" note in the header.
+
+> **About logos and privacy:** to get a logo, the app sends the company's website name (like `stripe.com`) to Google's public icon service, then keeps a copy in `~/.job-application-tracker/logos/` so it asks only once. Nothing else leaves your computer. Turn off **Show company logos** in Settings to stop it.
 
 > **Prefer an app you open from the Dock or Start menu?** Run `npm run dist:mac` or `npm run dist:win` once, then install the file it puts in `release/`.
 
@@ -75,6 +82,7 @@ Copy the skill folder into your assistant's skills folder, as in the quick start
 |---|---|
 | Applications | `~/.job-application-tracker/applications.json` |
 | Automatic backups (one before every change) | `~/.job-application-tracker/backups/` |
+| Saved company logos | `~/.job-application-tracker/logos/` |
 
 To undo a mistake, ask your assistant to "restore my last backup", or use **Settings** in the app.
 
@@ -110,7 +118,7 @@ npm run build       # type-check and build the app into dist/
 npm run desktop     # run the app with live reload while you edit src/
 ```
 
-- Saving and loading lives in `core/store.js`, shared by the skill and the app. After changing it, run `npm run build:skill` to update the skill's copy. `npm run build` fails if you forget.
+- Saving and loading lives in `core/store.js`, and the list of places and job titles in `core/catalog.js`. The skill and the app share both. After changing either, run `npm run build:skill` to update the skill's copies. `npm run build` fails if you forget.
 - The app's colours are CSS variables at the top of `src/App.css`.
 - The app icon is in `build/` as `icon.png`, `icon.icns` (Mac) and `icon.ico` (Windows).
 

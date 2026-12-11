@@ -1,7 +1,8 @@
 // Copied from core/store.js by scripts/build-skill.mjs. Edit that file instead.
 // Everything that reads or saves your applications lives here. The skill and
 // the desktop app both use this file, so they always agree on the data.
-// It only uses built-in Node modules and never touches the network.
+// It only uses built-in Node modules and never touches the network. (The
+// desktop app fetches company logos itself, in electron/main.js.)
 // The skill carries its own copy (scripts/store.mjs). Make changes here, then
 // run `npm run build:skill` to update that copy.
 
@@ -53,6 +54,20 @@ export function isIsoDate(value) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+// The company's own website, kept as a bare domain like "stripe.com".
+// Optional; the desktop app uses it to show the company's logo.
+export function normalizeWebsite(raw) {
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  if (!trimmed) return "";
+  try {
+    const url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : "";
+  } catch {
+    return "";
+  }
+}
+
 export function normalizeApplication(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const id = Number(value.id);
@@ -65,6 +80,7 @@ export function normalizeApplication(value) {
     jobTitle: text(value.jobTitle),
     location: text(value.location),
     link: text(value.link),
+    website: normalizeWebsite(value.website),
     coverLetter: Boolean(value.coverLetter),
     reference: Boolean(value.reference),
     status: VALID_STATUSES.has(value.status) ? value.status : "Saved",
