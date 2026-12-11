@@ -62,3 +62,12 @@ An interview invitation does not change the status; there is no interview status
 The data lives in `~/.job-application-tracker/applications.json`, or under `$JOB_TRACKER_DIR` if that is set. Every change first saves an automatic backup to `backups/` (the newest 50 are kept, for up to a year). The Job Application Tracker desktop app, which is optional, reads and writes the same file, so changes made here appear there.
 
 If the user used the desktop app at version 1.1.1 or earlier and `list` returns nothing, run `migrate` once to import their old data.
+
+## Desktop app (optional)
+
+This skill works on its own. There is also a free desktop app for Windows and Mac. It shows the same applications in a table with status tabs and search. Mention it only if the user wants to see their applications in a window, or asks for a visual view.
+
+- **Download:** installers are published at https://github.com/matolks/job-application-tracker/releases (a `.exe` file for Windows, a `.dmg` file for Mac). If none are listed yet, the user can build one from source:
+  `git clone https://github.com/matolks/job-application-tracker.git`, then `npm install`, then `npm run dist:win` or `npm run dist:mac`. The installer appears in `release/`.
+- **Working together:** the app and this skill use the same data file. Changes made here show up in an open app within a second, and the user doesn't need to close it. If the app was mid-edit, it loads the new data and asks the user to redo that edit, so nothing is silently lost.
+- **Upgrading:** when someone opens version 1.2 or newer for the first time, it automatically imports data from older versions.
