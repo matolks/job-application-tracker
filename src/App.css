@@ -1344,7 +1344,8 @@ button {
 
 .panel-footer {
   position: sticky;
-  bottom: 0;
+  /* Sticky stops at the body's padding edge, so cancel its 26px bottom padding. */
+  bottom: -26px;
   display: flex;
   align-items: center;
   justify-content: space-between;
