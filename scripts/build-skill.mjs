@@ -1,6 +1,7 @@
 // Copies core/store.js, core/catalog.js and the license into each skill
 // folder, so a skill works on its own when someone downloads just that
-// folder. The job-search skill needs them to save jobs to the tracker.
+// folder. The job-search skill needs them to save jobs to the tracker,
+// plus core/search-files.js for the search profile and resumes.
 // With --check it changes nothing and just reports if the copy is stale.
 import fs from "node:fs";
 import path from "node:path";
@@ -8,15 +9,21 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const skillDirs = ["job-application-tracker", "job-search"].map((name) => path.join(root, "skill", name));
+// Imports between core files point at .js; the skill copies are .mjs.
 const copied = (file) =>
   `// Copied from core/${file} by scripts/build-skill.mjs. Edit that file instead.\n` +
-  fs.readFileSync(path.join(root, "core", file), "utf8");
+  fs.readFileSync(path.join(root, "core", file), "utf8").replace(/from "\.\/([\w-]+)\.js"/g, 'from "./$1.mjs"');
 
 const outputs = skillDirs.flatMap((skillDir) => [
   { target: path.join(skillDir, "scripts", "store.mjs"), content: copied("store.js") },
   { target: path.join(skillDir, "scripts", "catalog.mjs"), content: copied("catalog.js") },
   { target: path.join(skillDir, "LICENSE"), content: fs.readFileSync(path.join(root, "LICENSE"), "utf8") },
 ]);
+// Only the job-search skill reads the search profile and the resumes.
+outputs.push({
+  target: path.join(root, "skill", "job-search", "scripts", "search-files.mjs"),
+  content: copied("search-files.js"),
+});
 
 const check = process.argv.includes("--check");
 const stale = [];

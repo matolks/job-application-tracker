@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createStore, legacySqlitePaths } from "../core/store.js";
+import { RESUME_EXTENSIONS, SearchFilesError, applyProfileForm, blankProfile, createSearchFiles, profileForm } from "../core/search-files.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +23,7 @@ const ICON_PATH = path.join(__dirname, "../build/icon.png");
 
 let mainWindow = null;
 const store = createStore();
+const searchFiles = createSearchFiles({ dataDir: store.dataDir });
 let lastOwnRevision = null;
 let dataWatcher = null;
 
@@ -63,7 +65,17 @@ async function migrateLegacyData() {
 function watchDataFile() {
   fs.mkdirSync(store.dataDir, { recursive: true });
   let timer = null;
+  let profileTimer = null;
   dataWatcher = fs.watch(store.dataDir, (eventType, fileName) => {
+    // The skill changed the search profile: Settings reloads it if it has
+    // no unsaved edits.
+    if (fileName === path.basename(searchFiles.profileFile)) {
+      clearTimeout(profileTimer);
+      profileTimer = setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("search:changed");
+      }, 150);
+      return;
+    }
     if (fileName && fileName !== path.basename(store.dataFile)) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -244,6 +256,148 @@ ipcMain.handle("settings:set", (event, changes) => {
   if (changes && typeof changes.showLogos === "boolean") next.showLogos = changes.showLogos;
   writeSettings(next);
   return next;
+});
+
+// Search settings: the job search profile and saved resumes, shared with the
+// job-search skill. See core/search-files.js.
+
+function searchProfileForRenderer() {
+  const current = searchFiles.readProfile();
+  return {
+    exists: current.exists,
+    broken: current.broken,
+    version: current.version,
+    previousExists: current.previousExists,
+    form: current.raw ? profileForm(current.raw) : null,
+    path: searchFiles.profileFile,
+  };
+}
+
+// Errors the screen can show as they are, instead of a generic failure.
+async function searchCall(fn) {
+  try {
+    return { ok: true, ...(await fn()) };
+  } catch (error) {
+    if (!(error instanceof SearchFilesError)) throw error;
+    return { ok: false, code: error.code, message: error.message };
+  }
+}
+
+const RESUME_ID = /^[a-z0-9-]{1,64}$/;
+function checkResumeId(id) {
+  if (typeof id !== "string" || !RESUME_ID.test(id)) throw new TypeError("Invalid resume id.");
+  return id;
+}
+
+ipcMain.handle("search:get-profile", (event) => {
+  assertTrustedSender(event);
+  return searchProfileForRenderer();
+});
+
+ipcMain.handle("search:save-profile", (event, form, version) => {
+  assertTrustedSender(event);
+  return searchCall(() => {
+    if (version !== null && typeof version !== "string") throw new TypeError("Invalid profile version.");
+    const current = searchFiles.readProfile();
+    const next = applyProfileForm(current.raw ?? blankProfile(), form);
+    searchFiles.saveProfile(next, { expectedVersion: version });
+    return { profile: searchProfileForRenderer() };
+  });
+});
+
+ipcMain.handle("search:create-profile", (event) => {
+  assertTrustedSender(event);
+  return searchCall(() => {
+    searchFiles.saveProfile(blankProfile(), { expectedVersion: null });
+    return { profile: searchProfileForRenderer() };
+  });
+});
+
+ipcMain.handle("search:import-profile", async (event) => {
+  assertTrustedSender(event);
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Import search profile",
+    properties: ["openFile"],
+    filters: [{ name: "Search profile", extensions: ["json"] }],
+  });
+  if (result.canceled || result.filePaths.length === 0) return { ok: true, canceled: true };
+  return searchCall(() => {
+    searchFiles.importProfile(result.filePaths[0]);
+    return { profile: searchProfileForRenderer() };
+  });
+});
+
+ipcMain.handle("search:restore-previous-profile", (event) => {
+  assertTrustedSender(event);
+  return searchCall(() => {
+    const restored = searchFiles.restorePreviousProfile();
+    return { restored: Boolean(restored), profile: searchProfileForRenderer() };
+  });
+});
+
+ipcMain.handle("search:list-resumes", (event) => {
+  assertTrustedSender(event);
+  return searchFiles.listResumes();
+});
+
+ipcMain.handle("search:add-resumes", async (event) => {
+  assertTrustedSender(event);
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Add resumes",
+    properties: ["openFile", "multiSelections"],
+    filters: [{ name: "Resumes", extensions: RESUME_EXTENSIONS.map((e) => e.slice(1)) }],
+  });
+  if (result.canceled) return { added: [], errors: [], resumes: searchFiles.listResumes() };
+  const added = [];
+  const errors = [];
+  for (const file of result.filePaths) {
+    try {
+      added.push(searchFiles.addResume(file).label);
+    } catch (error) {
+      if (!(error instanceof SearchFilesError)) throw error;
+      errors.push(error.message);
+    }
+  }
+  return { added, errors, resumes: searchFiles.listResumes() };
+});
+
+ipcMain.handle("search:rename-resume", (event, id, label) => {
+  assertTrustedSender(event);
+  return searchCall(() => {
+    searchFiles.renameResume(checkResumeId(id), typeof label === "string" ? label : "");
+    return { resumes: searchFiles.listResumes() };
+  });
+});
+
+ipcMain.handle("search:set-default-resume", (event, id) => {
+  assertTrustedSender(event);
+  return searchCall(() => {
+    searchFiles.setDefaultResume(checkResumeId(id));
+    return { resumes: searchFiles.listResumes() };
+  });
+});
+
+ipcMain.handle("search:remove-resume", (event, id) => {
+  assertTrustedSender(event);
+  return searchCall(() => {
+    searchFiles.removeResume(checkResumeId(id));
+    return { resumes: searchFiles.listResumes() };
+  });
+});
+
+ipcMain.handle("search:open-resume", (event, id) => {
+  assertTrustedSender(event);
+  return searchCall(async () => {
+    const error = await shell.openPath(searchFiles.resumePath(checkResumeId(id)));
+    return error ? { opened: false, error } : { opened: true };
+  });
+});
+
+ipcMain.handle("search:open-resumes-folder", async (event) => {
+  assertTrustedSender(event);
+  fs.mkdirSync(searchFiles.resumesDir, { recursive: true });
+  const error = await shell.openPath(searchFiles.resumesDir);
+  return { opened: error === "", error: error || undefined };
 });
 
 ipcMain.handle("app-state:open-external", async (event, url) => {

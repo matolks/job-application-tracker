@@ -1,4 +1,10 @@
-import type { PersistedAppState } from "./types";
+import type {
+  PersistedAppState,
+  Resume,
+  SearchCallResult,
+  SearchProfileForm,
+  SearchProfileState,
+} from "./types";
 
 export type AppSettings = { showLogos: boolean };
 
@@ -25,6 +31,28 @@ declare global {
       getLogo: (domain: string) => Promise<string | null>;
       getSettings: () => Promise<AppSettings>;
       setSettings: (changes: Partial<AppSettings>) => Promise<AppSettings>;
+      search: {
+        getProfile: () => Promise<SearchProfileState>;
+        saveProfile: (
+          form: SearchProfileForm,
+          version: string | null,
+        ) => Promise<SearchCallResult<{ profile: SearchProfileState }>>;
+        createProfile: () => Promise<SearchCallResult<{ profile: SearchProfileState }>>;
+        importProfile: () => Promise<
+          SearchCallResult<{ canceled?: true; profile?: SearchProfileState }>
+        >;
+        restorePreviousProfile: () => Promise<
+          SearchCallResult<{ restored: boolean; profile: SearchProfileState }>
+        >;
+        listResumes: () => Promise<Resume[]>;
+        addResumes: () => Promise<{ added: string[]; errors: string[]; resumes: Resume[] }>;
+        renameResume: (id: string, label: string) => Promise<SearchCallResult<{ resumes: Resume[] }>>;
+        setDefaultResume: (id: string) => Promise<SearchCallResult<{ resumes: Resume[] }>>;
+        removeResume: (id: string) => Promise<SearchCallResult<{ resumes: Resume[] }>>;
+        openResume: (id: string) => Promise<SearchCallResult<{ opened: boolean; error?: string }>>;
+        openResumesFolder: () => Promise<{ opened: boolean; error?: string }>;
+        onProfileChange: (callback: () => void) => () => void;
+      };
       onExternalChange: (callback: (state: PersistedAppState) => void) => () => void;
     };
   }

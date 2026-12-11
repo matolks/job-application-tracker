@@ -59,6 +59,8 @@ After that, open it again with `npm start` from the project folder. To update, r
 - **Location filter** above the table shows one place at a time.
 - **Interviews** are logged per application, each with a date, the interviewer and when you sent a thank-you. Adding one moves the application to Interviewing. A row shows "Thank-you owed" once an interview has passed without one, or the date of the next interview.
 - **Source, contact and notes:** where you found the job (LinkedIn, Handshake, a referral and so on), one person to follow up with, and anything else worth remembering. Search looks in all three.
+- **Job search** in Settings shows the job search skill's rules: titles, skills, places, companies, years of experience. Edit them there or by asking your assistant; both change the same file. **Restore previous** undoes the last change, and **Import file** loads a profile you saved somewhere else.
+- **Resumes** in Settings keeps copies of your resumes (PDF, Word or text). Name each one for what it targets, like "Applied AI", and pick a default. The job search skill builds your rules from the default, or from the one you name.
 
 Changes your assistant makes show up in the open window, with a short "Updated outside the app" note in the header.
 
@@ -92,7 +94,8 @@ cp -r skill/job-search ~/.claude/skills/
 ```
 
 - **A search profile** says what to look for: titles, skills, years of experience, cities and companies. Ask your assistant to build it from your resume ("set up my job search from ~/Documents/resume.pdf"). It's saved as `~/.job-application-tracker/search-profile.json`, and `skill/job-search/profile.example.json` shows the format. You can add your LinkedIn profile too: on your profile page choose **More > Save to PDF** and give your assistant the file. It merges the two and asks you about anything they disagree on.
-- **Change it any time** by asking in plain words: "also look for data engineer roles", "add Boston", "skip Amazon", "drop remote". Your assistant shows the change before saving it, and the previous version is kept as `search-profile.previous.json`.
+- **Change it any time** by asking in plain words: "also look for data engineer roles", "add Boston", "skip Amazon", "drop remote". Your assistant shows the change before saving it, and the previous version is kept as `search-profile.previous.json`. Or edit it in the app under **Settings > Job search**.
+- **Several resumes:** add them in **Settings > Resumes** (or ask your assistant to keep a copy). The skill uses the default one unless you say "use my systems resume".
 - **The same places every time:** company job boards on Greenhouse, Lever, Ashby and Workday, plus Built In and Wellfound, through web searches. Companies you list can be read straight from their public Greenhouse, Lever or Ashby boards. LinkedIn, Indeed and Handshake block automated browsing, so set up job alerts there and the skill reads the alert emails, if your assistant can read your email.
 - **Experience is a soft filter.** A job asking for 2 years is shown as a stretch worth applying to, 3 or 4 years as a reach that's kept only when everything else fits, and 5 or more is dropped. Years listed only as "preferred" count one step easier.
 - **Every match comes with a line on why,** and nothing is saved until you pick. Jobs already in your tracker are skipped.
@@ -106,8 +109,10 @@ Try "find me embedded and systems jobs in New York or Philly and show me the bes
 | Applications | `~/.job-application-tracker/applications.json` |
 | Automatic backups (one before every change) | `~/.job-application-tracker/backups/` |
 | Saved company logos | `~/.job-application-tracker/logos/` |
+| Job search rules | `~/.job-application-tracker/search-profile.json` (the one before the last change is `search-profile.previous.json`) |
+| Resumes | `~/.job-application-tracker/resumes/` |
 
-To undo a mistake, ask your assistant to "restore my last backup", or use **Settings** in the app.
+To undo a mistake, ask your assistant to "restore my last backup", or use **Settings** in the app. **Reset applications** only clears applications; your search rules and resumes stay.
 
 To keep your data somewhere else, such as a synced folder, set `JOB_TRACKER_DIR` to that folder. The skill and `npm start` read it from your terminal. An installed app opened from the Dock or Start menu doesn't, so it always uses the default folder.
 
@@ -132,7 +137,7 @@ Your data lives outside the project folder, so deleting the folder or the app ke
 - **Data and backups:** `rm -rf ~/.job-application-tracker` (or your `JOB_TRACKER_DIR` folder).
 - **Installed app, if you made one:** drag it out of Applications (Mac), or uninstall it from **Settings > Apps** (Windows).
 - **The app's own leftover files:** `~/Library/Application Support/Job Application Tracker` and `~/Library/Application Support/job-application-tracker` on a Mac, or the same two names under `%APPDATA%` on Windows. Before version 1.2, these also held the old SQLite database.
-- **The skills:** `rm -rf ~/.claude/skills/job-application-tracker ~/.claude/skills/job-search`. The search profile is in the data folder above.
+- **The skills:** `rm -rf ~/.claude/skills/job-application-tracker ~/.claude/skills/job-search`. The search profile and resumes are in the data folder above.
 
 ## For developers
 
@@ -143,7 +148,7 @@ npm run build       # type-check and build the app into dist/
 npm run desktop     # run the app with live reload while you edit src/
 ```
 
-- Saving and loading lives in `core/store.js`, and the list of places and job titles in `core/catalog.js`. The skills and the app share both. After changing either, run `npm run build:skill` to update the copies in both skill folders. `npm run build` fails if you forget.
+- Saving and loading lives in `core/store.js`, and the list of places and job titles in `core/catalog.js`. The skills and the app share both. The search profile and resumes are handled in `core/search-files.js`, shared by the app and the job search skill. After changing any of these, run `npm run build:skill` to update the copies in the skill folders. `npm run build` fails if you forget.
 - The job search skill's matching and scoring is in `skill/job-search/scripts/lib.mjs`.
 - The app's colours are CSS variables at the top of `src/App.css`.
 - The app icon is in `build/` as `icon.png`, `icon.icns` (Mac) and `icon.ico` (Windows).
