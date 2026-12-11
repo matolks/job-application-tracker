@@ -6,7 +6,6 @@ dist/
 dist-ssr/
 release/
 out/
-build/
 
 # Vite / tooling cache
 .vite/
