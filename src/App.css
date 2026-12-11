@@ -854,10 +854,6 @@ button {
   cursor: pointer;
 }
 
-/* Settings modal */
-.settings-modal {
-  width: min(540px, 100%);
-}
 
 .settings-copy {
   color: var(--text-muted);
@@ -1146,9 +1142,21 @@ button {
   color: var(--danger-text);
 }
 
-/* Settings tabs: General, Job search, Resumes */
-.settings-modal--wide {
+/* Settings tabs: General and Job search. The window keeps one size and
+   place whichever tab is open; the tab's content scrolls inside it. */
+.modal.settings-modal {
   width: min(680px, 100%);
+  height: min(760px, calc(100vh - 48px));
+  overflow: hidden;
+}
+
+.settings-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  margin: 0 -28px -26px;
+  padding: 0 28px 26px;
 }
 
 .settings-head {
@@ -1335,7 +1343,7 @@ button {
 
 .panel-footer {
   position: sticky;
-  bottom: -26px;
+  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1353,7 +1361,6 @@ button {
   gap: 8px;
 }
 
-.panel-footer .primary-button,
 .empty-panel-actions .secondary-button {
   display: inline-flex;
   align-items: center;
@@ -1406,108 +1413,4 @@ button {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 6px;
-}
-
-.resume-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.resume-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
-
-.resume-row--default {
-  border-color: var(--focus);
-  background: var(--surface-hover);
-}
-
-.resume-row input[type='radio'] {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
-.resume-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.modal input[type='text'].resume-label {
-  height: 30px;
-  padding: 0 6px;
-  margin-left: -6px;
-  border-color: transparent;
-  border-radius: 8px;
-  background: transparent;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.modal input[type='text'].resume-label:hover {
-  border-color: var(--border);
-}
-
-.resume-meta {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.default-tag {
-  margin-left: 4px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.resume-actions {
-  display: flex;
-  gap: 4px;
-}
-
-.resume-actions button {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.resume-actions button:hover {
-  background: var(--surface-sunken);
-  color: var(--text);
-}
-
-.resume-actions button.danger:hover {
-  background: var(--danger-bg);
-  border-color: var(--danger-border);
-  color: var(--danger-text);
 }

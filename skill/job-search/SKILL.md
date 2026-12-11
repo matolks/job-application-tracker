@@ -34,12 +34,12 @@ Keep working files (candidates, scored results) in a temporary folder, not the u
 
 The profile says what to look for. It lives at `~/.job-application-tracker/search-profile.json` (or under `$JOB_TRACKER_DIR`). Run `profile` first. A `NO_PROFILE` error means there isn't one yet.
 
-**Which resume.** Run `resumes` first. Users keep their resumes in the tracker's resumes folder, added from the desktop app's Settings or with `resumes --add`, and mark one as the default.
+**Which resume.** Run `resumes` first. Resumes you've been given are kept in the tracker's resumes folder (`resumes --add`), and one is the default.
 
 - Use the default, unless the user names another ("use my AI resume"). Match the name they give against each resume's `label`, then its file name. If two could fit, ask which.
 - When they have several resumes for different kinds of roles, say which one you're building from. If they want the search to cover more than one, read each and merge them, the same way as a LinkedIn PDF below.
 - When there are none, ask for the file. Offer to keep a copy with `resumes --add FILE --label NAME` so next time they don't have to hand it over again.
-- Read the file at the `path` the command gives. Don't change, rename or delete resume files yourself; the user manages them in Settings.
+- Read the file at the `path` the command gives. Change which one is the default only when the user asks (`resumes --default NAME`), and don't edit or delete resume files.
 
 **Building it from a resume.** Read the resume chosen above. Then fill in:
 
@@ -47,8 +47,8 @@ The profile says what to look for. It lives at `~/.job-application-tracker/searc
 - `skills`: languages, tools and areas that appear on the resume, spelled the way postings spell them (`C++`, `Linux`, `RTOS`, `PyTorch`). Only what the resume shows. Never add a skill, a project or experience the resume doesn't have.
 - `experience.years`: full-time professional years after graduating. Internships, co-ops, research and projects don't add years, but they do add skills.
 - `locations.preferred` and `locations.acceptable`: each entry is a city (`New York, NY`), a state (`FL` or `Florida`), a region (`East Coast`, `West Coast`, `New England`, `Tri-State`, `Midwest`) or `Remote`. Ask the user; a resume address is not where they want to work.
-- `companies.include` (companies they'd like to work for, which get a bonus and their own search), `companies.skip` (never show), and `companies.watch` (company boards to pull directly, see section 2).
-- `maxAgeDays`: postings older than this are ranked lower (default 30). `includeInternships`: false unless they want internships.
+- `companies.include`: companies they'd like to work for. These rank higher and get a search of their own, but they never limit the search: jobs at every other company still show. `companies.skip`: companies to never show, the only hard block on a company. `companies.watch`: company boards to pull directly, see section 2.
+- `maxAgeDays`: postings older than this are ranked lower (default 30). `includeInternships`: false unless they want internships. `includeCoops`: true unless they don't want co-ops.
 
 Show the user the profile in a few lines and get their OK before you save it. Write it as JSON to the profile path, then run `profile` and fix anything in `problems`.
 
@@ -68,7 +68,7 @@ Users add to their search over time: "also look for data engineer roles", "add B
 1. Run `profile` to see what's there now.
 2. Turn the request into changes and preview them with `--dry-run`:
    - `--add FIELD=VALUE` and `--remove FIELD=VALUE` for the lists: `roles.titles`, `roles.keywords`, `roles.excludeTitles`, `skills`, `locations.preferred`, `locations.acceptable`, `companies.include`, `companies.skip`. A bare `--remove Remote` removes it from every list it's in.
-   - `--set FIELD=VALUE` for `experience.years`, the other `experience` thresholds, `maxAgeDays`, `includeInternships` and `about`.
+   - `--set FIELD=VALUE` for `experience.years`, the other `experience` thresholds, `maxAgeDays`, `includeInternships`, `includeCoops` and `about`.
    - `--watch greenhouse/stripe --company Stripe` to read a company's board directly (also `lever` and `ashby`), and `--unwatch stripe` to stop. Check the board address exists before adding it, for example by finding a posting on `boards.greenhouse.io/stripe` in a web search.
    - Options can repeat, so one request is one command: `edit --add "roles.titles=Data Engineer" --add "roles.keywords=data" --dry-run`.
 3. Show the user the `changes` lines in a sentence or two ("I'll add Data Engineer to your titles and data to your keywords") and save after they say OK by running the same command without `--dry-run`. A request that's already clear and small ("skip Amazon") can be saved straight away; say what changed.
@@ -81,7 +81,7 @@ To move a place between preferred and acceptable, remove it from one and add it 
 Cover the same ground every time, in this order.
 
 1. **Watched company boards.** For companies in `companies.watch`, run `boards --out boards.json`. This reads the public job-board APIs that Greenhouse, Lever and Ashby publish for exactly this use, with full descriptions. A watch entry is `{"name": "Formlabs", "ats": "greenhouse", "slug": "formlabs"}`; the slug is the company's part of its board address (`boards.greenhouse.io/<slug>`, `jobs.lever.co/<slug>`, `jobs.ashbyhq.com/<slug>`). When a company in `companies.include` turns out to use one of these, offer to add it to `watch`.
-2. **Web searches.** Run `queries` and run each `web` query with your search tool. They are site-restricted searches of Greenhouse, Lever, Ashby, Workday and SmartRecruiters company boards, Built In, Wellfound and Work at a Startup, plus an entry-level sweep and one search per company in `companies.include`. Keep results that are a single job posting on one of those sites, not a company's list of openings. Open a promising posting to read its location and requirements; a search snippet rarely shows the years asked for. Leave out postings that say they are closed or removed.
+2. **Web searches.** Run `queries` and run each `web` query with your search tool. They are site-restricted searches of Greenhouse, Lever, Ashby, Workday and SmartRecruiters company boards, Built In, Wellfound and Work at a Startup, plus an entry-level sweep, a co-op sweep when co-ops are on, and one extra search per company in `companies.include`. Run all of them: the company searches add to the general ones and never replace them. Keep results that are a single job posting on one of those sites, not a company's list of openings. Open a promising posting to read its location and requirements; a search snippet rarely shows the years asked for. Leave out postings that say they are closed or removed.
 3. **Alert emails.** Only when you have a tool that can search and read the user's mail. Run each `email` search from `queries` (LinkedIn, Indeed, Handshake, Glassdoor, ZipRecruiter, Built In, Wellfound). From each alert, take the company, title, location, the job's LinkedIn or Indeed link (`score` strips tracking from it, so keep it as written), and the email's date. If the user has no alerts, suggest they set them up on those sites with their roles and cities, since this is the only way to cover LinkedIn and Indeed.
 
 **Don't** sign in to job sites, create accounts, solve CAPTCHAs, or automate LinkedIn, Indeed, Glassdoor or Handshake pages. Those block automated browsing, and their alert emails cover them. Don't apply to anything, fill application forms, or message recruiters.
@@ -106,7 +106,7 @@ Write everything you found to one JSON file, one entry per job. `score` merges t
 
 Run `score --in candidates.json --out scored.json`. Each kept job gets a verdict, a 0-100 score and a one-line `summary` of why.
 
-- **Title** must match a target title or keyword. Senior, staff, lead, principal, manager and level III+ titles are dropped. A level II title is read as about 2 years. Internships are dropped unless the profile includes them.
+- **Title** must match a target title or keyword. Senior, staff, lead, principal, manager and level III+ titles are dropped. A level II title is read as about 2 years. Internships are dropped unless the profile includes them. Co-ops are kept unless `includeCoops` is false.
 - **Location** must be a preferred or acceptable place, or remote when `Remote` is listed. A job listed in several cities counts if any one fits.
 - **Skills** from the profile found in the posting raise the score.
 - **Experience is a soft filter.** Requirements are often a wish list, and entry-level applicants get hired into roles that ask for 2 or 3 years. The script reads the years a posting asks for (the highest required minimum, ignoring "preferred" and "nice to have" sections) and compares them with the user's own years:
@@ -115,7 +115,7 @@ Run `score --in candidates.json --out scored.json`. Each kept job gets a verdict
   - **reach:** asks 3 or 4 more. Kept only when everything else fits strongly (score 60 or more), ranked last.
   - **dropped:** asks 5 or more.
   - Years that are only "preferred" count one band easier. "Or equivalent" is noted, since projects and internships can count toward it.
-- **Posting age** beyond `maxAgeDays` lowers the score. A company on `companies.include` raises it.
+- **Posting age** beyond `maxAgeDays` lowers the score. A company on `companies.include` raises it; a company that isn't on it loses nothing. Only `companies.skip` drops a job for its company.
 
 These are rules of thumb, not a verdict on the user. If the user says a dropped job is worth it, it is.
 

@@ -51,7 +51,7 @@ Options
   --label NAME     (resumes --add) What the resume is for, like "Applied AI"
 
 Profile: $JOB_TRACKER_DIR/search-profile.json, or ~/.job-application-tracker/search-profile.json
-Resumes: the resumes folder next to it. The desktop app's Settings edits both.`;
+Resumes: the resumes folder next to it. The desktop app's Settings also edits the profile.`;
 
 const OPTIONS = {
   profile: { type: "string" },
@@ -148,7 +148,7 @@ function titleFilter(jobs, profile, allTitles) {
   if (allTitles) return jobs;
   // Keep jobs whose title fits, even if the years or the place rule them
   // out later, so "score" can say why. Drop off-target and senior titles now.
-  const offTitle = /target roles|senior, staff or lead|level III|internship|title has "/;
+  const offTitle = /target roles|senior, staff or lead|level III|internship|co-op|title has "/;
   const { kept, dropped } = scoreBatch(jobs, profile, []);
   const near = new Set(
     [...kept, ...dropped.filter((d) => !offTitle.test(d.summary))].map((j) => `${j.company}|${j.title}|${j.link}`),
@@ -396,7 +396,7 @@ const commands = {
       resumes,
       ...(added.length ? { added } : {}),
       ...(madeDefault ? { madeDefault: madeDefault.label } : {}),
-      ...(resumes.length ? {} : { note: "No saved resumes. The user can add them in the desktop app's Settings, or point you to a file and you can add it with --add." }),
+      ...(resumes.length ? {} : { note: "No saved resumes. Ask the user for the file and keep a copy with --add." }),
     };
   },
 

@@ -372,3 +372,51 @@ test("the CLI edit previews, then saves and keeps the previous profile", () => {
   assert.equal(bad.ok, false);
   assert.equal(bad.error.code, "INVALID_ARGUMENT");
 });
+
+test("co-ops are kept by default and can be turned off", () => {
+  const coop = {
+    company: "Otherco",
+    title: "Software Engineering Co-op",
+    location: "New York, NY",
+    link: "https://c.example/1",
+    description: longText("A six-month co-op writing C and Python on Linux."),
+  };
+  const intern = { ...coop, title: "Software Engineering Intern", link: "https://c.example/2" };
+  assert.equal(titleLevel("Firmware Co-Op, Summer 2027"), "coop");
+  assert.equal(titleLevel("Software Engineer Intern"), "intern");
+
+  const on = scoreBatch([coop, intern], profile, [], { today: "2026-12-11" });
+  assert.deepEqual(on.kept.map((j) => j.title), ["Software Engineering Co-op"]);
+  assert.match(on.dropped[0].summary, /internship/);
+
+  const { profile: noCoops } = normalizeProfile({ ...rawProfile, includeCoops: false });
+  const off = scoreBatch([coop], noCoops, [], { today: "2026-12-11" });
+  assert.equal(off.kept.length, 0);
+  assert.match(off.dropped[0].summary, /co-op/);
+
+  assert.ok(buildQueries(profile).some((q) => q.query.includes('"co-op"')));
+  assert.ok(!buildQueries(noCoops).some((q) => q.query.includes('"co-op"')));
+  assert.deepEqual(editProfile(rawProfile, [{ op: "set", field: "includeCoops", value: "false" }]).changes, [
+    "~ includeCoops: (default) -> false",
+  ]);
+});
+
+test("target companies only raise the score; only skipped companies are dropped", () => {
+  const job = (company) => ({
+    company,
+    title: "Software Engineer",
+    location: "New York, NY",
+    link: `https://t.example/${company}`,
+    description: longText("New grad role. C, Python and Linux."),
+  });
+  const { kept, dropped } = scoreBatch([job("Acme Robotics"), job("Unlisted Co"), job("Badco")], profile, [], {
+    today: "2026-12-11",
+  });
+  const byCompany = Object.fromEntries(kept.map((j) => [j.company, j]));
+  assert.ok(byCompany["Unlisted Co"], "a company not on the list still shows");
+  assert.equal(byCompany["Acme Robotics"].score - byCompany["Unlisted Co"].score, 10);
+  assert.deepEqual(dropped.map((d) => d.company), ["Badco"]);
+  // Every general search is still there alongside the per-company ones.
+  const queries = buildQueries(profile);
+  assert.ok(queries.filter((q) => !q.site.endsWith("careers")).length > 5);
+});

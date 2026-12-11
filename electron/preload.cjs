@@ -20,13 +20,6 @@ contextBridge.exposeInMainWorld("appStorage", {
     createProfile: () => ipcRenderer.invoke("search:create-profile"),
     importProfile: () => ipcRenderer.invoke("search:import-profile"),
     restorePreviousProfile: () => ipcRenderer.invoke("search:restore-previous-profile"),
-    listResumes: () => ipcRenderer.invoke("search:list-resumes"),
-    addResumes: () => ipcRenderer.invoke("search:add-resumes"),
-    renameResume: (id, label) => ipcRenderer.invoke("search:rename-resume", id, label),
-    setDefaultResume: (id) => ipcRenderer.invoke("search:set-default-resume", id),
-    removeResume: (id) => ipcRenderer.invoke("search:remove-resume", id),
-    openResume: (id) => ipcRenderer.invoke("search:open-resume", id),
-    openResumesFolder: () => ipcRenderer.invoke("search:open-resumes-folder"),
     onProfileChange: (callback) => {
       const listener = () => callback();
       ipcRenderer.on("search:changed", listener);
