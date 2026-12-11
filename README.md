@@ -71,6 +71,8 @@ This starts a local dev server on port 5173 and opens the app window when it's r
 
 The first time, it also downloads Electron, about 100 MB, so give it a minute or two.
 
+To update, run `git pull` and `npm install`, then `npm run desktop` again.
+
 ### App icons
 
 The installers use the icon files in the `build/` folder:
@@ -98,6 +100,15 @@ A backup goes into `~/.job-application-tracker/backups/` before every change. To
 To keep the data somewhere else, such as a synced folder, set the `JOB_TRACKER_DIR` environment variable to that folder. The skill and `npm run desktop` pick it up from your terminal. An app opened from Applications or the Start menu doesn't see terminal settings, so it always uses the default folder.
 
 Used the desktop app before version 1.2? Your old data is moved over automatically the first time you open the new version.
+
+## Removing everything
+
+Your data lives outside the project folder, so deleting the folder or the app doesn't delete your applications. To remove everything:
+
+- **Your data and backups:** `rm -rf ~/.job-application-tracker` (or the folder you set in `JOB_TRACKER_DIR`).
+- **The installed app:** on a Mac, drag **Job Application Tracker** out of Applications. On Windows, uninstall it from **Settings > Apps**.
+- **The app's leftover files:** on a Mac, `~/Library/Application Support/Job Application Tracker`. On Windows, `%APPDATA%\Job Application Tracker`. If you used a version before 1.2, this folder also holds the old SQLite database. If you ran `npm run desktop`, also delete the `job-application-tracker` folder next to it.
+- **The skill:** `rm -rf ~/.claude/skills/job-application-tracker` (for Claude Code).
 
 ## For developers
 
