@@ -1,0 +1,27 @@
+{
+  "about": "Example profile for an entry-level software engineer. Replace every field with your own, or ask your assistant to build it from your resume.",
+  "roles": {
+    "titles": ["Software Engineer", "Backend Engineer", "Full Stack Engineer", "Software Developer"],
+    "keywords": ["software", "backend", "full stack", "platform"],
+    "excludeTitles": ["sales", "support", "recruiter", "marketing", "designer", "qa"]
+  },
+  "skills": ["Python", "JavaScript", "TypeScript", "SQL", "React", "Node.js", "AWS", "Docker", "Git"],
+  "experience": {
+    "years": 0,
+    "stretchFrom": 2,
+    "reachFrom": 3,
+    "dropFrom": 5,
+    "keepReachIfScore": 60
+  },
+  "locations": {
+    "preferred": ["Boston, MA", "Remote"],
+    "acceptable": ["New England"]
+  },
+  "companies": {
+    "include": [],
+    "skip": [],
+    "watch": []
+  },
+  "maxAgeDays": 30,
+  "includeInternships": false
+}

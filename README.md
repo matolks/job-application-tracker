@@ -83,6 +83,21 @@ Copy the skill folder into your assistant's skills folder, as in the quick start
 
 If your assistant has a mail connector, such as Gmail, the skill can look up application confirmations, interview invites, recruiter contacts, thank-yous you sent and rejections. It shows you the changes it found and makes them only after you say yes. It never sends mail, and the tracker itself never connects to your email.
 
+## The job search skill
+
+A second skill, `skill/job-search`, finds jobs and adds the ones you pick to the tracker as **Saved**. It doesn't apply for you.
+
+```bash
+cp -r skill/job-search ~/.claude/skills/
+```
+
+- **A search profile** says what to look for: titles, skills, years of experience, cities and companies. Ask your assistant to build it from your resume ("set up my job search from ~/Documents/resume.pdf"). It's saved as `~/.job-application-tracker/search-profile.json`, and `skill/job-search/profile.example.json` shows the format.
+- **The same places every time:** company job boards on Greenhouse, Lever, Ashby and Workday, plus Built In and Wellfound, through web searches. Companies you list can be read straight from their public Greenhouse, Lever or Ashby boards. LinkedIn, Indeed and Handshake block automated browsing, so set up job alerts there and the skill reads the alert emails, if your assistant can read your email.
+- **Experience is a soft filter.** A job asking for 2 years is shown as a stretch worth applying to, 3 or 4 years as a reach that's kept only when everything else fits, and 5 or more is dropped. Years listed only as "preferred" count one step easier.
+- **Every match comes with a line on why,** and nothing is saved until you pick. Jobs already in your tracker are skipped.
+
+Try "find me embedded and systems jobs in New York or Philly and show me the best ones."
+
 ## Your data
 
 | What | Where |
@@ -116,7 +131,7 @@ Your data lives outside the project folder, so deleting the folder or the app ke
 - **Data and backups:** `rm -rf ~/.job-application-tracker` (or your `JOB_TRACKER_DIR` folder).
 - **Installed app, if you made one:** drag it out of Applications (Mac), or uninstall it from **Settings > Apps** (Windows).
 - **The app's own leftover files:** `~/Library/Application Support/Job Application Tracker` and `~/Library/Application Support/job-application-tracker` on a Mac, or the same two names under `%APPDATA%` on Windows. Before version 1.2, these also held the old SQLite database.
-- **The skill:** `rm -rf ~/.claude/skills/job-application-tracker`.
+- **The skills:** `rm -rf ~/.claude/skills/job-application-tracker ~/.claude/skills/job-search`. The search profile is in the data folder above.
 
 ## For developers
 
@@ -127,7 +142,8 @@ npm run build       # type-check and build the app into dist/
 npm run desktop     # run the app with live reload while you edit src/
 ```
 
-- Saving and loading lives in `core/store.js`, and the list of places and job titles in `core/catalog.js`. The skill and the app share both. After changing either, run `npm run build:skill` to update the skill's copies. `npm run build` fails if you forget.
+- Saving and loading lives in `core/store.js`, and the list of places and job titles in `core/catalog.js`. The skills and the app share both. After changing either, run `npm run build:skill` to update the copies in both skill folders. `npm run build` fails if you forget.
+- The job search skill's matching and scoring is in `skill/job-search/scripts/lib.mjs`.
 - The app's colours are CSS variables at the top of `src/App.css`.
 - The app icon is in `build/` as `icon.png`, `icon.icns` (Mac) and `icon.ico` (Windows).
 
