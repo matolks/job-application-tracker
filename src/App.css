@@ -23,6 +23,8 @@
   --saved-text: #6b5628;
   --applied-bg: #dfe8f2;
   --applied-text: #2e4b6e;
+  --interviewing-bg: #e7e2f0;
+  --interviewing-text: #4e3f70;
   --accepted-bg: #deebdc;
   --accepted-text: #2e5b34;
   --rejected-bg: #f4dfdb;
@@ -282,10 +284,10 @@ button {
   background: var(--accent-hover);
 }
 
-/* 8-column grid: date | company | job title | link | cover | ref | status | actions */
+/* 9-column grid: date | company | job title | source | link | cover | ref | status | actions */
 .table-grid {
   display: grid;
-  grid-template-columns: 100px 1.3fr 1.2fr 72px 90px 90px 110px 130px;
+  grid-template-columns: 96px 1.3fr 1.2fr 0.75fr 64px 90px 90px 124px 130px;
   align-items: center;
   gap: 14px;
   padding: 0 20px;
@@ -479,6 +481,11 @@ button {
   color: var(--applied-text);
 }
 
+.status-pill.interviewing {
+  background: var(--interviewing-bg);
+  color: var(--interviewing-text);
+}
+
 .status-pill.accepted {
   background: var(--accepted-bg);
   color: var(--accepted-text);
@@ -629,6 +636,10 @@ button {
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
+}
+
+.modal--wide {
+  width: min(560px, 100%);
 }
 
 .modal h2 {
@@ -939,4 +950,198 @@ button {
 
 .danger-button:active {
   transform: scale(0.97);
+}
+/* Source column, notes marker and the line under the status */
+.source-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-indicator {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--text-faint);
+}
+
+.status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.row-subtext {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--interviewing-text);
+  white-space: nowrap;
+}
+
+.owed-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
+  white-space: nowrap;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Contact, interviews and notes in the add and edit forms */
+.modal textarea {
+  min-height: 84px;
+  resize: vertical;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 400;
+  outline: none;
+  transition: border-color 160ms ease;
+}
+
+.modal textarea:focus,
+.field-group input:focus {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: none;
+  min-width: 0;
+}
+
+.field-group legend {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.contact-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.contact-grid .contact-email {
+  grid-column: 1 / -1;
+}
+
+.field-group input[type='text'],
+.field-group input[type='date'] {
+  min-width: 0;
+}
+
+.field-empty {
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.interview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.interview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-hover);
+}
+
+.interview-row {
+  display: grid;
+  grid-template-columns: 150px 1fr 32px;
+  align-items: center;
+  gap: 8px;
+}
+
+.interview-row--thanks .owed-chip {
+  justify-self: start;
+}
+
+.interview-row--thanks {
+  grid-template-columns: auto 150px;
+  justify-content: start;
+  min-height: 44px;
+}
+
+.modal label.inline-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text);
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.inline-check input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.add-row-button {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.add-row-button:hover {
+  background: var(--accent-soft);
+}
+
+.remove-interview {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.remove-interview:hover {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
 }

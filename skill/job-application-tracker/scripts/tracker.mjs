@@ -12,23 +12,31 @@ import {
   isIsoDate,
   nextApplicationId,
   normalizeWebsite,
+  thankYousOwed,
   todayIsoDate,
 } from "./store.mjs";
-import { JOB_TITLES, normalizeLocation } from "./catalog.mjs";
+import { JOB_TITLES, SOURCES, normalizeLocation, normalizeSource } from "./catalog.mjs";
 
 const HELP = `Usage: node tracker.mjs <command> [options]
 
 Commands
-  list      [--status S] [--search TEXT] [--since YYYY-MM-DD] [--limit N]
+  list      [--status S] [--source SRC] [--search TEXT] [--since YYYY-MM-DD] [--limit N]
   get       <id>
   add       --company C --title T [--location L] [--link URL] [--website DOMAIN]
             [--status S] [--date YYYY-MM-DD] [--cover-letter] [--reference]
-            [--allow-duplicate]
-  update    <id> [--company C] [--title T] [--location L] [--link URL] [--website DOMAIN]
-            [--status S] [--date YYYY-MM-DD] [--cover-letter true|false]
-            [--reference true|false]
+            [--source SRC] [--notes TEXT] [--contact-name N] [--contact-title T]
+            [--contact-email E] [--allow-duplicate]
+  update    <id> [any add option] [--append-note TEXT]
+            (--cover-letter true|false; pass "" to clear a text field)
+  interview add <id> [--date YYYY-MM-DD] [--interviewer "Name, Title"] [--notes TEXT]
+            [--thank-you-sent [YYYY-MM-DD]] [--keep-status] [--allow-duplicate]
+  interview update <id> <interview-id> [--date D] [--interviewer I] [--notes TEXT]
+            [--thank-you-sent [YYYY-MM-DD|false]]
+  interview delete <id> <interview-id>
+  thank-yous                         Interviews that still need a thank-you
   titles    [--search TEXT]          Job titles already used, plus common ones
   locations [--search TEXT]          Known locations, in the form to use
+  sources                            Sources to pick from, plus ones already used
   delete    <id>
   stats     [--stale-days N]
   ghost     --days N [--dry-run]     Move Applied entries older than N days to Ghosted
@@ -39,6 +47,7 @@ Commands
   where                              Show where data is stored
 
 Statuses: ${STATUSES.join(", ")}
+Sources: ${SOURCES.join(", ")} (anything else is kept as typed)
 Data folder: $JOB_TRACKER_DIR or ~/.job-application-tracker`;
 
 const OPTIONS = {
@@ -54,6 +63,15 @@ const OPTIONS = {
   date: { type: "string" },
   "cover-letter": { type: "string" },
   reference: { type: "string" },
+  source: { type: "string" },
+  notes: { type: "string" },
+  "append-note": { type: "string" },
+  "contact-name": { type: "string" },
+  "contact-title": { type: "string" },
+  "contact-email": { type: "string" },
+  interviewer: { type: "string" },
+  "thank-you-sent": { type: "string" },
+  "keep-status": { type: "boolean" },
   "allow-duplicate": { type: "boolean" },
   "stale-days": { type: "string" },
   days: { type: "string" },
@@ -72,14 +90,19 @@ function print(value) {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
-// Let people write either "--cover-letter" or "--cover-letter false".
+// Let people write either "--cover-letter" or "--cover-letter false", and
+// "--thank-you-sent" (today) or "--thank-you-sent 2026-12-01".
 function normalizeFlagArgs(argv) {
   const out = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--cover-letter" || arg === "--reference") {
+    if (arg === "--cover-letter" || arg === "--reference" || arg === "--thank-you-sent") {
       const nextArg = argv[i + 1];
-      if (nextArg === "true" || nextArg === "false") {
+      const takesValue =
+        nextArg === "true" ||
+        nextArg === "false" ||
+        (arg === "--thank-you-sent" && /^\d{4}-\d{2}-\d{2}$/.test(nextArg ?? ""));
+      if (takesValue) {
         out.push(`${arg}=${nextArg}`);
         i++;
       } else {
@@ -90,6 +113,76 @@ function normalizeFlagArgs(argv) {
     }
   }
   return out;
+}
+
+// true means today, false clears it, or a date.
+function parseThankYou(value) {
+  if (value === undefined) return undefined;
+  const v = value.trim().toLowerCase();
+  if (["true", "yes", "1"].includes(v)) return todayIsoDate();
+  if (["false", "no", "0", ""].includes(v)) return "";
+  return parseDate(value, "thank-you-sent");
+}
+
+function parseEmail(value) {
+  if (value === undefined) return undefined;
+  const email = value.trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    fail("INVALID_ARGUMENT", "--contact-email must look like name@example.com.");
+  }
+  return email;
+}
+
+// Only the contact parts that were passed, so update can change one of them.
+function contactChanges(values) {
+  const changes = {};
+  if (values["contact-name"] !== undefined) changes.name = values["contact-name"].trim();
+  if (values["contact-title"] !== undefined) changes.title = values["contact-title"].trim();
+  if (values["contact-email"] !== undefined) changes.email = parseEmail(values["contact-email"]);
+  return changes;
+}
+
+function datedNote(text) {
+  return `${todayIsoDate()}: ${text.trim()}`;
+}
+
+function appendNote(existing, text) {
+  if (!text || !text.trim()) fail("INVALID_ARGUMENT", "--append-note cannot be empty.");
+  return existing ? `${existing}\n${datedNote(text)}` : datedNote(text);
+}
+
+// Got any reply: an interview, an offer or a rejection.
+function gotResponse(a) {
+  return (
+    ["Interviewing", "Accepted", "Rejected"].includes(a.status) || (a.interviews ?? []).length > 0
+  );
+}
+
+function rate(part, whole) {
+  return whole > 0 ? Math.round((part / whole) * 1000) / 1000 : null;
+}
+
+function owedList(apps, today) {
+  return apps
+    .flatMap((a) =>
+      thankYousOwed(a, today).map((i) => ({
+        id: a.id,
+        companyName: a.companyName,
+        jobTitle: a.jobTitle,
+        interviewId: i.id,
+        interviewDate: i.date,
+        interviewer: i.interviewer,
+        contactEmail: a.contact?.email ?? "",
+        daysSinceInterview: daysBetween(i.date, today),
+      })),
+    )
+    .sort((a, b) => a.interviewDate.localeCompare(b.interviewDate));
+}
+
+function findInterviewOrFail(app, interviewId) {
+  const interview = app.interviews.find((i) => i.id === interviewId);
+  if (!interview) fail("NOT_FOUND", `Application ${app.id} has no interview with id ${interviewId}.`);
+  return interview;
 }
 
 function parseBool(value, name) {
@@ -186,12 +279,16 @@ const commands = {
     const since = parseDate(values.since, "since");
     const limit = parsePositiveInt(values.limit, "limit");
     const query = (values.search ?? "").trim().toLowerCase();
+    const source = values.source !== undefined ? normalizeSource(values.source).toLowerCase() : "";
     let apps = store.read().applications;
     if (status) apps = apps.filter((a) => a.status === status);
     if (since) apps = apps.filter((a) => a.dateApplied >= since);
+    if (source) apps = apps.filter((a) => a.source.toLowerCase() === source);
     if (query) {
       apps = apps.filter((a) =>
-        [a.companyName, a.jobTitle, a.location].some((f) => f.toLowerCase().includes(query)),
+        [a.companyName, a.jobTitle, a.location, a.source, a.contact.name, a.notes].some((f) =>
+          f.toLowerCase().includes(query),
+        ),
       );
     }
     apps = [...apps].sort((a, b) => b.dateApplied.localeCompare(a.dateApplied) || b.id - a.id);
@@ -221,6 +318,12 @@ const commands = {
       coverLetter: parseBool(values["cover-letter"], "cover-letter") ?? false,
       reference: parseBool(values.reference, "reference") ?? false,
       status: parseStatus(values.status) ?? "Applied",
+      source: normalizeSource(values.source ?? ""),
+      contact: { name: "", title: "", email: "", ...contactChanges(values) },
+      notes: values["append-note"] !== undefined
+        ? appendNote((values.notes ?? "").trim(), values["append-note"])
+        : (values.notes ?? "").trim(),
+      interviews: [],
     };
     let added;
     store.update((apps) => {
@@ -258,7 +361,18 @@ const commands = {
     if (values.date !== undefined) changes.dateApplied = parseDate(values.date);
     if (values["cover-letter"] !== undefined) changes.coverLetter = parseBool(values["cover-letter"], "cover-letter");
     if (values.reference !== undefined) changes.reference = parseBool(values.reference, "reference");
-    if (Object.keys(changes).length === 0) fail("INVALID_ARGUMENT", "Nothing to update. Pass at least one field.");
+    if (values.source !== undefined) changes.source = normalizeSource(values.source);
+    if (values.notes !== undefined) changes.notes = values.notes.trim();
+    const contact = contactChanges(values);
+    const appendText = values["append-note"];
+    if (appendText !== undefined && !appendText.trim()) fail("INVALID_ARGUMENT", "--append-note cannot be empty.");
+    if (
+      Object.keys(changes).length === 0 &&
+      Object.keys(contact).length === 0 &&
+      appendText === undefined
+    ) {
+      fail("INVALID_ARGUMENT", "Nothing to update. Pass at least one field.");
+    }
     if (changes.companyName === "") fail("INVALID_ARGUMENT", "--company cannot be empty.");
     if (changes.jobTitle === "") fail("INVALID_ARGUMENT", "--title cannot be empty.");
     let before;
@@ -267,7 +381,8 @@ const commands = {
       apps.map((a) => {
         if (a.id !== id) return a;
         before = a;
-        after = { ...a, ...changes };
+        after = { ...a, ...changes, contact: { ...a.contact, ...contact } };
+        if (appendText !== undefined) after.notes = appendNote(after.notes, appendText);
         return after;
       }),
     );
@@ -283,6 +398,88 @@ const commands = {
       return apps.filter((a) => a.id !== id);
     });
     return { ok: true, deleted: removed };
+  },
+
+  interview(store, values, positionals) {
+    const [action, rawId, rawInterviewId] = positionals;
+    if (!["add", "update", "delete"].includes(action)) {
+      fail("INVALID_ARGUMENT", "Use interview add, interview update or interview delete.");
+    }
+    const id = parseId(rawId);
+    const fields = {};
+    if (values.date !== undefined) fields.date = parseDate(values.date);
+    if (values.interviewer !== undefined) fields.interviewer = values.interviewer.trim();
+    if (values.notes !== undefined) fields.notes = values.notes.trim();
+    if (values["thank-you-sent"] !== undefined) fields.thankYouSent = parseThankYou(values["thank-you-sent"]);
+
+    let result;
+    store.update((apps) =>
+      apps.map((a) => {
+        if (a.id !== id) return a;
+        const app = { ...a, interviews: [...a.interviews] };
+        if (action === "add") {
+          const interview = { date: "", interviewer: "", thankYouSent: "", notes: "", ...fields };
+          const same = app.interviews.find(
+            (i) =>
+              i.date === interview.date &&
+              sameText(i.interviewer, interview.interviewer),
+          );
+          if (same && !values["allow-duplicate"]) {
+            fail(
+              "DUPLICATE",
+              "This interview is already logged. Update it, or pass --allow-duplicate.",
+              { existing: same, applicationId: id },
+            );
+          }
+          interview.id = app.interviews.reduce((max, i) => Math.max(max, i.id), 0) + 1;
+          app.interviews.push(interview);
+          const previousStatus = app.status;
+          if (!values["keep-status"] && ["Saved", "Applied", "Ghosted"].includes(app.status)) {
+            app.status = "Interviewing";
+          }
+          result = {
+            interview,
+            ...(previousStatus !== app.status ? { statusChanged: { from: previousStatus, to: app.status } } : {}),
+          };
+        } else {
+          const interviewId = parseId(rawInterviewId);
+          const existing = findInterviewOrFail(app, interviewId);
+          if (action === "delete") {
+            app.interviews = app.interviews.filter((i) => i.id !== interviewId);
+            result = { deleted: existing };
+          } else {
+            if (Object.keys(fields).length === 0) fail("INVALID_ARGUMENT", "Nothing to update. Pass at least one field.");
+            const updated = { ...existing, ...fields };
+            app.interviews = app.interviews.map((i) => (i.id === interviewId ? updated : i));
+            result = { before: existing, interview: updated };
+          }
+        }
+        result.application = app;
+        return app;
+      }),
+    );
+    if (!result) fail("NOT_FOUND", `No application with id ${id}.`);
+    // Hand back the saved form (sorted, with ids) rather than our draft.
+    const saved = findOrFail(store.read().applications, id);
+    const savedInterview = result.interview && saved.interviews.find((i) => i.id === result.interview.id);
+    return { ok: true, ...result, ...(savedInterview ? { interview: savedInterview } : {}), application: saved };
+  },
+
+  "thank-yous"(store) {
+    const today = todayIsoDate();
+    const owed = owedList(store.read().applications, today);
+    return { ok: true, count: owed.length, owed };
+  },
+
+  sources(store) {
+    const counts = new Map();
+    for (const a of store.read().applications) {
+      if (a.source) counts.set(a.source, (counts.get(a.source) ?? 0) + 1);
+    }
+    const used = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([source, count]) => ({ source, count }));
+    return { ok: true, known: SOURCES, used };
   },
 
   titles(store, values) {
@@ -323,8 +520,28 @@ const commands = {
       const month = a.dateApplied.slice(0, 7);
       byMonth[month] = (byMonth[month] ?? 0) + 1;
     }
-    const submitted = apps.length - byStatus.Saved;
-    const responded = byStatus.Accepted + byStatus.Rejected;
+    const submittedApps = apps.filter((a) => a.status !== "Saved");
+    const submitted = submittedApps.length;
+    const responded = submittedApps.filter(gotResponse).length;
+    const bySourceMap = new Map();
+    for (const a of submittedApps) {
+      const key = a.source || "Unknown";
+      const entry = bySourceMap.get(key) ?? { source: key, submitted: 0, responded: 0, interviewed: 0 };
+      entry.submitted++;
+      if (gotResponse(a)) entry.responded++;
+      if (a.interviews.length > 0 || a.status === "Interviewing") entry.interviewed++;
+      bySourceMap.set(key, entry);
+    }
+    const bySource = [...bySourceMap.values()]
+      .map((e) => ({ ...e, responseRate: rate(e.responded, e.submitted) }))
+      .sort((a, b) => b.submitted - a.submitted || a.source.localeCompare(b.source));
+    const upcomingInterviews = apps
+      .flatMap((a) =>
+        a.interviews
+          .filter((i) => i.date && i.date >= today)
+          .map((i) => ({ id: a.id, companyName: a.companyName, jobTitle: a.jobTitle, interviewId: i.id, date: i.date, interviewer: i.interviewer })),
+      )
+      .sort((a, b) => a.date.localeCompare(b.date));
     const stale = apps
       .filter((a) => a.status === "Applied" && daysBetween(a.dateApplied, today) >= staleDays)
       .map((a) => ({ id: a.id, companyName: a.companyName, jobTitle: a.jobTitle, dateApplied: a.dateApplied, daysSinceApplied: daysBetween(a.dateApplied, today) }))
@@ -336,7 +553,11 @@ const commands = {
       byMonth: Object.fromEntries(Object.entries(byMonth).sort()),
       withCoverLetter: apps.filter((a) => a.coverLetter).length,
       withReference: apps.filter((a) => a.reference).length,
-      responseRate: submitted > 0 ? Math.round((responded / submitted) * 1000) / 1000 : null,
+      responseRate: rate(responded, submitted),
+      bySource,
+      interviewsLogged: apps.reduce((n, a) => n + a.interviews.length, 0),
+      upcomingInterviews,
+      thankYousOwed: owedList(apps, today),
       staleDays,
       staleApplied: stale,
     };
