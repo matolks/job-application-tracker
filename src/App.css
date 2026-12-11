@@ -1323,6 +1323,7 @@ button {
 .number-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  align-items: end;
   gap: 12px;
 }
 
@@ -1359,6 +1360,19 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.save-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 168px;
+}
+
+.save-button.save-button--saved:disabled {
+  background: var(--accent);
+  cursor: default;
 }
 
 .empty-panel-actions .secondary-button {

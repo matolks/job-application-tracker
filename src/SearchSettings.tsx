@@ -4,7 +4,7 @@
 // job, since this app has no AI.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus, RotateCcw, Upload, X } from "lucide-react";
+import { Check, Plus, RotateCcw, Upload, X } from "lucide-react";
 import type { SearchProfileForm, SearchProfileState, WatchedBoard } from "./types";
 
 // Splits pasted or typed text into entries. Commas and new lines separate
@@ -103,6 +103,7 @@ export function SearchRulesPanel({ onDirtyChange }: SearchRulesPanelProps) {
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const dirtyRef = useRef(false);
   const versionRef = useRef<string | null>(null);
 
@@ -119,6 +120,7 @@ export function SearchRulesPanel({ onDirtyChange }: SearchRulesPanelProps) {
 
   const show = useCallback((state: SearchProfileState) => {
     versionRef.current = state.version;
+    setJustSaved(false);
     setLoaded(state);
     setDraft(state.form ? structuredClone(state.form) : null);
     setYearsText(String(state.form?.experience.years ?? 0));
@@ -179,7 +181,8 @@ export function SearchRulesPanel({ onDirtyChange }: SearchRulesPanelProps) {
       const result = await window.appStorage.search.saveProfile(form, loaded.version);
       if (result.ok) {
         show(result.profile);
-        say("Search rules saved.");
+        setJustSaved(true);
+        say("");
       } else if (result.code === "CONFLICT") {
         say(
           "The job search skill changed your search rules while you were editing. Discard to see its version, then make your change again.",
@@ -401,7 +404,7 @@ export function SearchRulesPanel({ onDirtyChange }: SearchRulesPanelProps) {
             />
           </label>
           <label>
-            Rank down postings older than (days)
+            Rank down after (days)
             <input
               type="text"
               inputMode="numeric"
@@ -411,8 +414,8 @@ export function SearchRulesPanel({ onDirtyChange }: SearchRulesPanelProps) {
           </label>
         </div>
         <span className="chip-field-hint">
-          Full-time years after graduating. Postings asking 2 more show as a stretch, 3 or 4 more as
-          a reach.
+          Years: full-time years after graduating. Postings asking 2 more show as a stretch, 3 or 4
+          more as a reach. Days: postings older than this rank lower.
         </span>
         <label className="inline-check">
           <input
@@ -453,8 +456,21 @@ export function SearchRulesPanel({ onDirtyChange }: SearchRulesPanelProps) {
               Discard
             </button>
           )}
-          <button className="primary-button" onClick={handleSave} disabled={!dirty || busy}>
-            Save search rules
+          <button
+            className={`primary-button save-button${justSaved && !dirty ? " save-button--saved" : ""}`}
+            onClick={handleSave}
+            disabled={!dirty || busy}
+          >
+            {busy ? (
+              "Saving…"
+            ) : justSaved && !dirty ? (
+              <>
+                <Check size={14} />
+                Saved
+              </>
+            ) : (
+              "Save search rules"
+            )}
           </button>
         </div>
       </div>
