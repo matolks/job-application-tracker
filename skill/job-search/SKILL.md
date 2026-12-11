@@ -1,6 +1,6 @@
 ---
 name: job-search
-description: Search for jobs that fit the user's resume, target roles and locations, across company job boards (Greenhouse, Lever, Ashby, Workday), open boards like Built In and Wellfound, and job alert emails from LinkedIn, Indeed and Handshake. Scores each job, reads the years of experience a posting asks for as a soft filter, explains every match in a line, and saves the ones the user picks to their job application tracker as Saved. Use when the user asks to find, look for or search for jobs or openings, wants new roles added to their tracker, or wants to set up or change what their job search looks for.
+description: Search for jobs that fit the user's resume, target roles and locations, across company job boards (Greenhouse, Lever, Ashby, Workday), open boards like Built In and Wellfound, and job alert emails from LinkedIn, Indeed and Handshake. Scores each job, reads the years of experience a posting asks for as a soft filter, explains every match in a line, and saves the ones the user picks to their job application tracker as Saved. Use when the user asks to find, look for or search for jobs or openings, wants new roles added to their tracker, or wants to set up or change what their job search looks for, including from their resume or a LinkedIn profile PDF.
 license: MIT
 compatibility: Needs a local shell with Node.js 18 or newer, a web search tool, and optionally a mail tool for alert emails. Saves to the same file as the job-application-tracker skill (~/.job-application-tracker), so it only persists where the agent runs locally.
 ---
@@ -19,6 +19,7 @@ node scripts/search.mjs <command> [options]
 |---|---|
 | Check the profile | `profile` |
 | Start a profile from the example | `profile --init` |
+| Change the profile | `edit --add "roles.titles=Data Engineer" --remove Remote`, add `--dry-run` to preview |
 | Get the searches to run | `queries` |
 | Pull watched company boards | `boards --out boards.json` |
 | Pull one board | `board greenhouse <slug> --company "Name" --out board.json` (also `lever`, `ashby`) |
@@ -44,6 +45,28 @@ The profile says what to look for. It lives at `~/.job-application-tracker/searc
 Show the user the profile in a few lines and get their OK before you save it. Write it as JSON to the profile path, then run `profile` and fix anything in `problems`.
 
 Leave the `experience` thresholds at their defaults unless the user asks to change them (see section 4).
+
+**Adding a LinkedIn profile.** A LinkedIn profile often lists skills, projects or roles the resume leaves out, so it's a useful second source. Ask the user to download it themselves: on their own LinkedIn profile page, **More > Save to PDF**. Or they can paste the text of their About, Experience and Skills sections. Read it with the resume, or on its own if they have no resume handy. Don't open, browse or scrape LinkedIn, and don't sign in to it.
+
+- Merge the two. Titles, skills and experience go in when either document shows them. Nothing goes in that neither one shows.
+- When they disagree, don't pick for the user. List the differences in a few lines and ask which to use: a skill on LinkedIn that isn't on the resume, different dates or titles for the same job, a job on one and not the other. Endorsements alone don't make something a skill.
+- Count years the same way as for a resume. A LinkedIn job with no end date is current; check with the user before counting it as full time.
+- If you notice gaps between the two, like a project on the resume missing from LinkedIn, mention them once as suggestions for the user to fix. Don't change either document.
+
+## 1b. Changing the profile
+
+Users add to their search over time: "also look for data engineer roles", "add Boston", "skip Amazon", "watch Stripe's board", "drop remote", "I have a year of experience now". Use `edit` for these instead of rewriting the file, so nothing else changes by accident.
+
+1. Run `profile` to see what's there now.
+2. Turn the request into changes and preview them with `--dry-run`:
+   - `--add FIELD=VALUE` and `--remove FIELD=VALUE` for the lists: `roles.titles`, `roles.keywords`, `roles.excludeTitles`, `skills`, `locations.preferred`, `locations.acceptable`, `companies.include`, `companies.skip`. A bare `--remove Remote` removes it from every list it's in.
+   - `--set FIELD=VALUE` for `experience.years`, the other `experience` thresholds, `maxAgeDays`, `includeInternships` and `about`.
+   - `--watch greenhouse/stripe --company Stripe` to read a company's board directly (also `lever` and `ashby`), and `--unwatch stripe` to stop. Check the board address exists before adding it, for example by finding a posting on `boards.greenhouse.io/stripe` in a web search.
+   - Options can repeat, so one request is one command: `edit --add "roles.titles=Data Engineer" --add "roles.keywords=data" --dry-run`.
+3. Show the user the `changes` lines in a sentence or two ("I'll add Data Engineer to your titles and data to your keywords") and save after they say OK by running the same command without `--dry-run`. A request that's already clear and small ("skip Amazon") can be saved straight away; say what changed.
+4. Fix anything in `problems`. The file before the change is kept as `search-profile.previous.json` next to the profile, so a change can be undone by copying it back.
+
+To move a place between preferred and acceptable, remove it from one and add it to the other. Same rules as building the profile: add skills or experience only when the user says they have them.
 
 ## 2. Where to look
 

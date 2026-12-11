@@ -101,6 +101,138 @@ export function normalizeProfile(raw) {
   return { profile, problems };
 }
 
+// Fields that "edit" can add to or remove from, and the ones it can set.
+export const LIST_FIELDS = [
+  "roles.titles",
+  "roles.keywords",
+  "roles.excludeTitles",
+  "skills",
+  "locations.preferred",
+  "locations.acceptable",
+  "companies.include",
+  "companies.skip",
+];
+export const SET_FIELDS = {
+  about: "text",
+  "experience.years": "number",
+  "experience.stretchFrom": "number",
+  "experience.reachFrom": "number",
+  "experience.dropFrom": "number",
+  "experience.keepReachIfScore": "number",
+  maxAgeDays: "number",
+  includeInternships: "boolean",
+};
+
+function getPath(obj, dotted) {
+  return dotted.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), obj);
+}
+
+function setPath(obj, dotted, value) {
+  const keys = dotted.split(".");
+  let o = obj;
+  for (const k of keys.slice(0, -1)) {
+    if (!o[k] || typeof o[k] !== "object" || Array.isArray(o[k])) o[k] = {};
+    o = o[k];
+  }
+  o[keys.at(-1)] = value;
+}
+
+// Two list entries are the same if they match ignoring case, or, for
+// locations, if they name the same place ("boston" and "Boston, MA").
+function sameEntry(field, a, b) {
+  if (a.trim().toLowerCase() === b.trim().toLowerCase()) return true;
+  if (!field.startsWith("locations.")) return false;
+  return parsePlace(a).label.toLowerCase() === parsePlace(b).label.toLowerCase();
+}
+
+// Apply plain changes to a raw profile object and say what changed.
+// ops: [{ op: "add" | "remove", field, value }, { op: "set", field, value },
+//       { op: "watch", ats, slug, name }, { op: "unwatch", slug }]
+// "remove" with field "*" removes the value from every list it's in, for
+// requests like "drop remote" that don't say which list.
+// Returns { profile, changes, unchanged }. Throws on an unknown field or a
+// value of the wrong type. The input object isn't modified.
+export function editProfile(raw, ops) {
+  const profile = structuredClone(raw && typeof raw === "object" ? raw : {});
+  const changes = [];
+  const unchanged = [];
+  for (const { op, field, value, ats, slug, name } of ops) {
+    if (op === "add" || op === "remove") {
+      const fields = op === "remove" && field === "*" ? LIST_FIELDS : [field];
+      if (!fields.every((f) => LIST_FIELDS.includes(f))) {
+        throw new Error(`Can't ${op} "${field}". Lists that can change: ${LIST_FIELDS.join(", ")}.`);
+      }
+      const text = String(value ?? "").trim();
+      if (!text) throw new Error(`Nothing to ${op} for ${field}.`);
+      let hit = false;
+      for (const f of fields) {
+        const list = asList(getPath(profile, f));
+        if (op === "add") {
+          if (list.some((v) => sameEntry(f, v, text))) {
+            unchanged.push(`${f} already has ${text}`);
+          } else {
+            setPath(profile, f, [...list, text]);
+            changes.push(`+ ${f}: ${text}`);
+          }
+          hit = true;
+        } else {
+          const kept = list.filter((v) => !sameEntry(f, v, text));
+          if (kept.length !== list.length) {
+            setPath(profile, f, kept);
+            for (const v of list.filter((x) => !kept.includes(x))) changes.push(`- ${f}: ${v}`);
+            hit = true;
+          }
+        }
+      }
+      if (op === "remove" && !hit) unchanged.push(`${text} isn't in ${field === "*" ? "the profile" : field}`);
+    } else if (op === "set") {
+      const kind = SET_FIELDS[field];
+      if (!kind) throw new Error(`Can't set "${field}". Settable: ${Object.keys(SET_FIELDS).join(", ")}.`);
+      let next;
+      if (kind === "number") {
+        next = Number(value);
+        if (!Number.isFinite(next) || next < 0) throw new Error(`${field} needs a number of 0 or more, not "${value}".`);
+      } else if (kind === "boolean") {
+        if (!["true", "false", true, false].includes(value)) throw new Error(`${field} needs true or false, not "${value}".`);
+        next = value === true || value === "true";
+      } else {
+        next = String(value ?? "").trim();
+      }
+      const before = getPath(profile, field);
+      if (before === next) {
+        unchanged.push(`${field} is already ${next}`);
+      } else {
+        setPath(profile, field, next);
+        changes.push(`~ ${field}: ${before === undefined ? "(default)" : before} -> ${next}`);
+      }
+    } else if (op === "watch") {
+      const a = String(ats ?? "").toLowerCase();
+      if (!BOARD_ATS.includes(a)) throw new Error(`Board type "${ats}" isn't one of ${BOARD_ATS.join(", ")}.`);
+      if (!slug) throw new Error("watch needs the company's board slug.");
+      const watch = Array.isArray(profile.companies?.watch) ? profile.companies.watch : [];
+      if (watch.some((w) => w?.slug?.toLowerCase() === slug.toLowerCase() && w?.ats?.toLowerCase() === a)) {
+        unchanged.push(`already watching ${a}/${slug}`);
+      } else {
+        setPath(profile, "companies.watch", [...watch, { name: name || slug, ats: a, slug }]);
+        changes.push(`+ companies.watch: ${name || slug} (${a}/${slug})`);
+      }
+    } else if (op === "unwatch") {
+      const watch = Array.isArray(profile.companies?.watch) ? profile.companies.watch : [];
+      const key = String(slug ?? "").toLowerCase();
+      const kept = watch.filter((w) => w?.slug?.toLowerCase() !== key && w?.name?.toLowerCase() !== key);
+      if (kept.length === watch.length) {
+        unchanged.push(`${slug} isn't in companies.watch`);
+      } else {
+        setPath(profile, "companies.watch", kept);
+        for (const w of watch.filter((x) => !kept.includes(x))) changes.push(`- companies.watch: ${w.name ?? w.slug} (${w.ats}/${w.slug})`);
+      }
+    } else {
+      throw new Error(`Unknown change "${op}".`);
+    }
+  }
+  return { profile, changes, unchanged };
+}
+
 // ---------------------------------------------------------------------------
 // Where to look
 

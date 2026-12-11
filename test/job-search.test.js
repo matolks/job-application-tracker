@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
   buildQueries,
   canonicalLink,
+  editProfile,
   experienceBand,
   fetchBoard,
   matchLocation,
@@ -329,4 +330,45 @@ test("clear year counts count even without the word experience", () => {
   assert.equal(parseExperience("Comes with a 2+ year warranty.").min, null);
   assert.equal(parseExperience("Founded 10 years ago.").min, null);
   assert.equal(parseExperience("Strong C. B.S. in Computer Engineering or equivalent experience.").orEquivalent, false);
+});
+
+test("editProfile adds, removes and sets without touching anything else", () => {
+  const { profile, changes, unchanged } = editProfile(rawProfile, [
+    { op: "add", field: "roles.titles", value: "Data Engineer" },
+    { op: "add", field: "roles.titles", value: "software engineer" },
+    { op: "add", field: "locations.preferred", value: "Boston" },
+    { op: "remove", field: "*", value: "remote" },
+    { op: "set", field: "experience.years", value: "1" },
+    { op: "watch", ats: "greenhouse", slug: "stripe", name: "Stripe" },
+  ]);
+  assert.ok(profile.roles.titles.includes("Data Engineer"));
+  assert.equal(profile.roles.titles.filter((t) => /^software engineer$/i.test(t)).length, 1);
+  assert.ok(profile.locations.preferred.includes("Boston"));
+  assert.ok(![...(profile.locations.preferred ?? []), ...(profile.locations.acceptable ?? [])].some((p) => /remote/i.test(p)));
+  assert.equal(profile.experience.years, 1);
+  assert.deepEqual(profile.companies.watch.at(-1), { name: "Stripe", ats: "greenhouse", slug: "stripe" });
+  assert.deepEqual(profile.skills, rawProfile.skills);
+  assert.ok(changes.includes("+ roles.titles: Data Engineer"));
+  assert.ok(unchanged.some((u) => /already has software engineer/.test(u)));
+  assert.notEqual(rawProfile.roles.titles.length, profile.roles.titles.length, "input isn't modified");
+  assert.throws(() => editProfile(rawProfile, [{ op: "add", field: "experience.years", value: "2" }]), /Can't add/);
+  assert.throws(() => editProfile(rawProfile, [{ op: "set", field: "maxAgeDays", value: "soon" }]), /number/);
+  assert.throws(() => editProfile(rawProfile, [{ op: "watch", ats: "workday", slug: "x" }]), /isn't one of/);
+});
+
+test("the CLI edit previews, then saves and keeps the previous profile", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "job-search-edit-"));
+  const file = path.join(dir, "search-profile.json");
+  fs.writeFileSync(file, JSON.stringify(rawProfile));
+  const preview = run(dir, cli, "edit", "--add", "companies.skip=Amazon", "--remove", "skills=Rust", "--dry-run");
+  assert.equal(preview.ok, true);
+  assert.deepEqual(preview.changes, ["+ companies.skip: Amazon"]);
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).companies?.skip?.includes("Amazon") ?? false, false);
+  const saved = run(dir, cli, "edit", "--add", "companies.skip=Amazon");
+  assert.equal(saved.ok, true);
+  assert.ok(JSON.parse(fs.readFileSync(file, "utf8")).companies.skip.includes("Amazon"));
+  assert.ok(fs.existsSync(path.join(dir, "search-profile.previous.json")));
+  const bad = run(dir, cli, "edit", "--add", "Amazon");
+  assert.equal(bad.ok, false);
+  assert.equal(bad.error.code, "INVALID_ARGUMENT");
 });

@@ -21,6 +21,7 @@ import {
   canonicalLink,
   fetchBoard,
   findTracked,
+  editProfile,
   normalizeProfile,
   scoreBatch,
 } from "./lib.mjs";
@@ -29,6 +30,9 @@ const HELP = `Usage: node search.mjs <command> [options]
 
 Commands
   profile   [--init]                 Check the search profile (--init copies the example if there is none)
+  edit      [--add FIELD=VALUE] [--remove [FIELD=]VALUE] [--set FIELD=VALUE]
+            [--watch ATS/SLUG --company NAME] [--unwatch SLUG] [--dry-run]
+                                     Change the profile (each option can repeat)
   queries                            Web searches to run and email alert searches, built from the profile
   boards    [--out FILE]             Pull jobs from the company boards listed in companies.watch
   board     <greenhouse|lever|ashby> <slug> [--company NAME] [--out FILE]
@@ -56,7 +60,23 @@ const OPTIONS = {
   "dry-run": { type: "boolean" },
   today: { type: "string" },
   help: { type: "boolean" },
+  add: { type: "string", multiple: true },
+  remove: { type: "string", multiple: true },
+  set: { type: "string", multiple: true },
+  watch: { type: "string", multiple: true },
+  unwatch: { type: "string", multiple: true },
 };
+
+// "roles.titles=Data Engineer" -> { field, value }. For --remove a bare
+// value means "wherever it is".
+function splitChange(text, option, bareField) {
+  const eq = text.indexOf("=");
+  if (eq < 0) {
+    if (bareField) return { field: bareField, value: text };
+    fail("INVALID_ARGUMENT", `--${option} needs FIELD=VALUE, like "roles.titles=Data Engineer".`);
+  }
+  return { field: text.slice(0, eq).trim(), value: text.slice(eq + 1).trim() };
+}
 
 const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -167,6 +187,38 @@ const commands = {
         watchedBoards: profile.companies.watch.map((w) => `${w.name ?? w.slug} (${w.ats})`),
       },
     };
+  },
+
+  edit(values) {
+    const ops = [
+      ...(values.set ?? []).map((t) => ({ op: "set", ...splitChange(t, "set") })),
+      ...(values.add ?? []).map((t) => ({ op: "add", ...splitChange(t, "add") })),
+      ...(values.remove ?? []).map((t) => ({ op: "remove", ...splitChange(t, "remove", "*") })),
+      ...(values.watch ?? []).map((t) => {
+        const [ats, slug] = t.split("/").map((x) => x.trim());
+        return { op: "watch", ats, slug, name: values.company };
+      }),
+      ...(values.unwatch ?? []).map((t) => ({ op: "unwatch", slug: t.trim() })),
+    ];
+    if (!ops.length) fail("INVALID_ARGUMENT", "Nothing to change. Use --add, --remove, --set, --watch or --unwatch.");
+    const file = profilePath(values);
+    if (!fs.existsSync(file)) fail("NO_PROFILE", `No search profile at ${file}. Build one first (see SKILL.md).`, { profilePath: file });
+    const raw = readJson(file, "search profile");
+    let result;
+    try {
+      result = editProfile(raw, ops);
+    } catch (error) {
+      fail("INVALID_ARGUMENT", error.message);
+    }
+    const { problems } = normalizeProfile(result.profile);
+    const dryRun = Boolean(values["dry-run"]);
+    let previous;
+    if (!dryRun && result.changes.length) {
+      previous = path.join(path.dirname(file), "search-profile.previous.json");
+      fs.copyFileSync(file, previous);
+      writeJson(file, result.profile);
+    }
+    return { ok: true, dryRun, profilePath: file, changes: result.changes, unchanged: result.unchanged, problems, ...(previous ? { previous } : {}) };
   },
 
   queries(values) {
