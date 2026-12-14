@@ -14,7 +14,9 @@ import {
   Search,
   Settings,
   StickyNote,
+  ThumbsDown,
   Trash2,
+  Undo2,
   Upload,
   Users,
   X,
@@ -27,6 +29,8 @@ import {
   SOURCES,
   isKnownLocation,
   normalizeLocation,
+  NOT_INTERESTED,
+  restoredStatus,
   withDateChanges,
 } from "../core/catalog.js";
 import { Combobox } from "./Combobox";
@@ -127,7 +131,7 @@ function normalizeLink(rawLink: string): string {
 }
 
 function pillClass(status: ApplicationStatus): string {
-  return status.toLowerCase();
+  return status.toLowerCase().replace(/\s+/g, "-");
 }
 
 function BoolChip({ value }: { value: boolean }) {
@@ -162,6 +166,9 @@ function InterviewNote({ app, today }: { app: JobApplication; today: string }) {
 
 function App() {
   const [activeStatus, setActiveStatus] = useState<ApplicationStatus>("Saved");
+  // The tab to go back to when leaving Not interested.
+  const [returnStatus, setReturnStatus] = useState<ApplicationStatus>("Saved");
+  const showingNotInterested = activeStatus === NOT_INTERESTED;
   const [searchTerm, setSearchTerm] = useState("");
   const [applications, setApplications] = useState<JobApplication[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
@@ -199,6 +206,7 @@ function App() {
   const [editDate, setEditDate] = useState("");
   const [editPosted, setEditPosted] = useState("");
   const [editDeadline, setEditDeadline] = useState("");
+  const [editReason, setEditReason] = useState("");
   const [dateSort, setDateSort] = useState<DateSort>("added");
   const [locationFilter, setLocationFilter] = useState(ALL_LOCATIONS);
   const [showLogos, setShowLogos] = useState(true);
@@ -324,6 +332,7 @@ function App() {
       Accepted: 0,
       Rejected: 0,
       Ghosted: 0,
+      [NOT_INTERESTED]: 0,
     };
     for (const app of applications) counts[app.status]++;
     return counts;
@@ -428,6 +437,25 @@ function App() {
     );
   }
 
+  // Not interested keeps the job (so the job search skips it) but out of the way.
+  function setNotInterested(app: JobApplication) {
+    updateStatus(app.id, NOT_INTERESTED);
+    setStorageMessage(`${app.companyName} is in Not interested. Open it there to add a reason or bring it back.`);
+  }
+
+  function bringBack(app: JobApplication) {
+    updateStatus(app.id, restoredStatus(app) as ApplicationStatus);
+  }
+
+  function toggleNotInterested() {
+    if (showingNotInterested) {
+      setActiveStatus(returnStatus);
+    } else {
+      setReturnStatus(activeStatus);
+      setActiveStatus(NOT_INTERESTED);
+    }
+  }
+
   function deleteApplication(app: JobApplication) {
     const label = app.jobTitle ? `${app.companyName} (${app.jobTitle})` : app.companyName;
     if (!window.confirm(`Delete ${label}? You can get it back by restoring the latest backup in Settings.`)) {
@@ -497,6 +525,7 @@ function App() {
     setEditDate(app.dateApplied);
     setEditPosted(app.datePosted ?? "");
     setEditDeadline(app.deadline ?? "");
+    setEditReason(app.notInterestedReason ?? "");
     setEditDetails(detailsFrom(app));
   }
 
@@ -526,6 +555,7 @@ function App() {
               dateApplied: editDate,
               datePosted: editPosted,
               deadline: editDeadline,
+              ...(app.status === NOT_INTERESTED ? { notInterestedReason: editReason.trim() } : {}),
             }, todayIsoDate())
           : app,
       ),
@@ -700,6 +730,26 @@ function App() {
       ) : (
       <section className="view-enter">
         <div className="table-toolbar">
+          {(countByStatus[NOT_INTERESTED] > 0 || showingNotInterested) && (
+            <button
+              className={`toolbar-button${showingNotInterested ? " active" : ""}`}
+              onClick={toggleNotInterested}
+              aria-pressed={showingNotInterested}
+              title={showingNotInterested ? `Back to ${returnStatus}` : "Jobs you passed on"}
+            >
+              {showingNotInterested ? (
+                <>
+                  <ArrowLeft size={14} strokeWidth={2.4} aria-hidden /> Back to {returnStatus}
+                </>
+              ) : (
+                <>
+                  <ThumbsDown size={14} strokeWidth={2.4} aria-hidden /> Not interested
+                  <span className="count-badge">{countByStatus[NOT_INTERESTED]}</span>
+                </>
+              )}
+            </button>
+          )}
+          <span className="toolbar-spacer" />
           <label className="location-filter" title="Sort">
             <ArrowUpDown size={14} strokeWidth={2.4} aria-hidden />
             <select value={dateSort} onChange={(e) => setDateSort(e.target.value as DateSort)} aria-label="Sort applications">
@@ -743,7 +793,7 @@ function App() {
         <div className="table-body">
           {visibleApplications.length === 0 ? (
             <div className="empty-state">
-              No {activeStatus.toLowerCase()} applications
+              {showingNotInterested ? "Nothing in Not interested" : `No ${activeStatus.toLowerCase()} applications`}
               {searchTerm ? ` matching "${searchTerm}"` : ""}.
             </div>
           ) : (
@@ -806,15 +856,40 @@ function App() {
                           {app.status}
                         </span>
                         <InterviewNote app={app} today={today} />
+                        {app.status === NOT_INTERESTED && (
+                          <span className="reason-note" title={app.notInterestedReason || undefined}>
+                            {app.notInterestedReason || `Was ${restoredStatus(app)}`}
+                          </span>
+                        )}
                       </span>
                       <div className="row-actions">
                         <button
                           className="icon-action"
                           onClick={() => openEdit(app.id)}
                           aria-label={`Edit ${app.companyName}`}
+                          title="Edit"
                         >
                           <Pencil size={13} />
                         </button>
+                        {app.status === NOT_INTERESTED ? (
+                          <button
+                            className="icon-action"
+                            onClick={() => bringBack(app)}
+                            aria-label={`Bring back ${app.companyName} to ${restoredStatus(app)}`}
+                            title={`Bring back to ${restoredStatus(app)}`}
+                          >
+                            <Undo2 size={13} />
+                          </button>
+                        ) : (
+                          <button
+                            className="icon-action"
+                            onClick={() => setNotInterested(app)}
+                            aria-label={`Not interested in ${app.companyName}`}
+                            title="Not interested"
+                          >
+                            <ThumbsDown size={13} />
+                          </button>
+                        )}
                         <button
                           className="action-menu-trigger"
                           onMouseDown={(e) => e.stopPropagation()}
@@ -1070,7 +1145,19 @@ function App() {
                 <input type="date" value={editDeadline} onChange={(e) => setEditDeadline(e.target.value)} />
               </label>
             </div>
-            {editingApp && editingApp.status !== "Saved" && (
+            {editingApp?.status === NOT_INTERESTED && (
+              <label>
+                Why not interested
+                <input
+                  type="text"
+                  value={editReason}
+                  onChange={(e) => setEditReason(e.target.value)}
+                  placeholder="Optional, e.g. too senior"
+                />
+              </label>
+            )}
+            {editingApp &&
+              (editingApp.status === NOT_INTERESTED ? restoredStatus(editingApp) : editingApp.status) !== "Saved" && (
               <label>
                 Date applied
                 <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} />

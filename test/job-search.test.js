@@ -323,6 +323,13 @@ test("the CLI scores and saves picks to the tracker as Saved", () => {
   assert.match(acme.notes, /Found by job search/);
   const sunco = list.applications.find((a) => a.companyName === "Sunco");
   assert.equal(sunco.source, "Wellfound");
+
+  // A job marked Not interested still counts as seen, so it's never added again.
+  assert.equal(run(dir, trackerCli, "not-interested", String(acme.id)).ok, true);
+  run(dir, trackerCli, "delete", String(sunco.id));
+  const later = run(dir, cli, "save", "--in", scored, "--all");
+  assert.deepEqual(later.saved.map((j) => j.company), ["Sunco"]);
+  assert.deepEqual(later.skipped.map((j) => j.status), ["Not interested"]);
 });
 
 test("clear year counts count even without the word experience", () => {

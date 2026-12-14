@@ -834,6 +834,35 @@ button {
   margin: -4px 0 10px;
 }
 
+.toolbar-spacer {
+  flex: 1;
+}
+
+.toolbar-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.toolbar-button:hover,
+.toolbar-button.active {
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+
+.toolbar-button .count-badge {
+  margin-left: 2px;
+}
+
 .location-filter {
   display: inline-flex;
   align-items: center;
@@ -971,6 +1000,23 @@ button {
   align-items: flex-start;
   gap: 4px;
   min-width: 0;
+}
+
+.status-pill.not-interested {
+  background: var(--ghosted-bg);
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.reason-note {
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .row-subtext {

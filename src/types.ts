@@ -4,7 +4,8 @@ export type ApplicationStatus =
   | "Interviewing"
   | "Accepted"
   | "Rejected"
-  | "Ghosted";
+  | "Ghosted"
+  | "Not interested";
 
 export type Contact = {
   name: string;
@@ -36,6 +37,9 @@ export type JobApplication = {
   deadline?: string;
   // The day the status last changed.
   statusDate?: string;
+  // Only on Not interested jobs: the status it had before, and why.
+  previousStatus?: ApplicationStatus;
+  notInterestedReason?: string;
   companyName: string;
   jobTitle: string;
   location: string;

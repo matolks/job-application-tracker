@@ -22,6 +22,8 @@ import {
   normalizeLocation,
   normalizeRelationship,
   normalizeSource,
+  NOT_INTERESTED,
+  restoredStatus,
   withDateChanges,
 } from "./catalog.mjs";
 import {
@@ -37,15 +39,18 @@ const HELP = `Usage: node tracker.mjs <command> [options]
 
 Commands
   list      [--status S] [--source SRC] [--search TEXT] [--since YYYY-MM-DD] [--limit N]
-            [--sort applied|posted|added|deadline|updated]
+            [--sort applied|posted|added|deadline|updated] [--all]
+            (Not interested jobs are left out unless you pass --all or --status "Not interested")
   get       <id>
   add       --company C --title T [--location L] [--link URL] [--website DOMAIN]
             [--status S] [--date YYYY-MM-DD] [--posted YYYY-MM-DD] [--deadline YYYY-MM-DD]
             [--cover-letter] [--reference]
             [--source SRC] [--notes TEXT] [--contact-name N] [--contact-title T]
             [--contact-email E] [--allow-duplicate]
-  update    <id> [any add option] [--append-note TEXT]
+  update    <id> [any add option] [--append-note TEXT] [--reason TEXT]
             (--cover-letter true|false; pass "" to clear a text field, --posted or --deadline)
+  not-interested <id> [--reason TEXT]   Set a job aside; the job search won't add it again
+  bring-back <id>                       Move a Not interested job back to where it was
   interview add <id> [--date YYYY-MM-DD] [--interviewer "Name, Title"] [--notes TEXT]
             [--thank-you-sent [YYYY-MM-DD]] [--keep-status] [--allow-duplicate]
   interview update <id> <interview-id> [--date D] [--interviewer I] [--notes TEXT]
@@ -96,6 +101,8 @@ const OPTIONS = {
   posted: { type: "string" },
   deadline: { type: "string" },
   sort: { type: "string" },
+  all: { type: "boolean" },
+  reason: { type: "string" },
   "cover-letter": { type: "string" },
   reference: { type: "string" },
   source: { type: "string" },
@@ -200,8 +207,13 @@ function appendNote(existing, text) {
 // Got any reply: an interview, an offer or a rejection.
 function gotResponse(a) {
   return (
-    ["Interviewing", "Accepted", "Rejected"].includes(a.status) || (a.interviews ?? []).length > 0
+    ["Interviewing", "Accepted", "Rejected"].includes(effectiveStatus(a)) || (a.interviews ?? []).length > 0
   );
+}
+
+// For a Not interested job, the status it had before.
+function effectiveStatus(a) {
+  return a.status === NOT_INTERESTED ? restoredStatus(a) : a.status;
 }
 
 function rate(part, whole) {
@@ -239,9 +251,12 @@ function parseBool(value, name) {
   fail("INVALID_ARGUMENT", `--${name} must be true or false.`);
 }
 
+// Letters only, so "not-interested" and "Not Interested" both match.
+const statusKey = (value) => value.toLowerCase().replace(/[^a-z]/g, "");
+
 function parseStatus(value) {
   if (value === undefined) return undefined;
-  const match = STATUSES.find((s) => s.toLowerCase() === value.trim().toLowerCase());
+  const match = STATUSES.find((s) => statusKey(s) === statusKey(value));
   if (!match) fail("INVALID_STATUS", `Status must be one of: ${STATUSES.join(", ")}.`);
   return match;
 }
@@ -561,7 +576,9 @@ const commands = {
     const query = (values.search ?? "").trim().toLowerCase();
     const source = values.source !== undefined ? normalizeSource(values.source).toLowerCase() : "";
     let apps = store.read().applications;
+    const hidden = status || values.all ? 0 : apps.filter((a) => a.status === NOT_INTERESTED).length;
     if (status) apps = apps.filter((a) => a.status === status);
+    else if (!values.all) apps = apps.filter((a) => a.status !== NOT_INTERESTED);
     if (since) apps = apps.filter((a) => a.dateApplied >= since);
     if (source) apps = apps.filter((a) => a.source.toLowerCase() === source);
     if (query) {
@@ -582,7 +599,7 @@ const commands = {
     });
     const total = apps.length;
     if (limit) apps = apps.slice(0, limit);
-    return { ok: true, total, count: apps.length, applications: apps };
+    return { ok: true, total, count: apps.length, ...(hidden ? { notInterestedHidden: hidden } : {}), applications: apps };
   },
 
   get(store, values, positionals) {
@@ -616,6 +633,7 @@ const commands = {
       status: parseStatus(values.status) ?? "Applied",
       source: normalizeSource(values.source ?? ""),
       contact: { name: "", title: "", email: "", ...contactChanges(values) },
+      ...(values.reason !== undefined ? { notInterestedReason: values.reason.trim() } : {}),
       notes: values["append-note"] !== undefined
         ? appendNote((values.notes ?? "").trim(), values["append-note"])
         : (values.notes ?? "").trim(),
@@ -662,6 +680,7 @@ const commands = {
     if (values.reference !== undefined) changes.reference = parseBool(values.reference, "reference");
     if (values.source !== undefined) changes.source = normalizeSource(values.source);
     if (values.notes !== undefined) changes.notes = values.notes.trim();
+    if (values.reason !== undefined) changes.notInterestedReason = values.reason.trim();
     const contact = contactChanges(values);
     const appendText = values["append-note"];
     if (appendText !== undefined && !appendText.trim()) fail("INVALID_ARGUMENT", "--append-note cannot be empty.");
@@ -684,6 +703,9 @@ const commands = {
         if (appendText !== undefined) after.notes = appendNote(after.notes, appendText);
         // A status change dates itself; --date wins over the automatic applied date.
         after = withDateChanges(a, after, todayIsoDate(), { dateAppliedSet: values.date !== undefined });
+        if (changes.notInterestedReason !== undefined && after.status !== NOT_INTERESTED) {
+          fail("INVALID_ARGUMENT", "--reason is only for Not interested jobs. Use not-interested <id> --reason TEXT.");
+        }
         return after;
       }),
     );
@@ -708,6 +730,36 @@ const commands = {
       );
     }
     return { ok: true, deleted: removed };
+  },
+
+  "not-interested"(store, values, positionals) {
+    const id = parseId(positionals[0]);
+    let before;
+    const saved = store.update((apps) =>
+      apps.map((a) => {
+        if (a.id !== id) return a;
+        before = a;
+        const reason = values.reason !== undefined ? values.reason.trim() : a.notInterestedReason;
+        return withDateChanges(a, { ...a, status: NOT_INTERESTED, notInterestedReason: reason ?? "" }, todayIsoDate());
+      }),
+    );
+    if (!before) fail("NOT_FOUND", `No application with id ${id}.`);
+    return { ok: true, before, application: saved.applications.find((a) => a.id === id) };
+  },
+
+  "bring-back"(store, values, positionals) {
+    const id = parseId(positionals[0]);
+    let before;
+    const saved = store.update((apps) =>
+      apps.map((a) => {
+        if (a.id !== id) return a;
+        before = a;
+        if (a.status !== NOT_INTERESTED) fail("INVALID_ARGUMENT", `Application ${id} isn't in Not interested.`);
+        return withDateChanges(a, { ...a, status: restoredStatus(a) }, todayIsoDate());
+      }),
+    );
+    if (!before) fail("NOT_FOUND", `No application with id ${id}.`);
+    return { ok: true, before, application: saved.applications.find((a) => a.id === id) };
   },
 
   interview(store, values, positionals) {
@@ -831,7 +883,7 @@ const commands = {
       const month = a.dateApplied.slice(0, 7);
       byMonth[month] = (byMonth[month] ?? 0) + 1;
     }
-    const submittedApps = apps.filter((a) => a.status !== "Saved");
+    const submittedApps = apps.filter((a) => effectiveStatus(a) !== "Saved");
     const submitted = submittedApps.length;
     const responded = submittedApps.filter(gotResponse).length;
     const bySourceMap = new Map();
