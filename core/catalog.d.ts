@@ -10,3 +10,6 @@ export declare function normalizeSource(input: unknown): string;
 export declare const RELATIONSHIPS: string[];
 export declare function normalizeRelationship(input: unknown): string;
 export declare function normalizeLinkedIn(raw: unknown): string;
+export declare function withDateChanges<
+  T extends { status: string; dateApplied: string; statusDate?: string },
+>(before: T | undefined | null, after: T, today: string, options?: { dateAppliedSet?: boolean }): T;

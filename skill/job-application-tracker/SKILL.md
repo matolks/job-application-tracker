@@ -19,8 +19,8 @@ node scripts/tracker.mjs <command> [options]
 
 | Task | Command |
 |---|---|
-| Log an application | `add --company "Stripe" --title "Backend Engineer" --location "Remote" --link "https://..." [--website stripe.com] [--status Applied] [--date YYYY-MM-DD] [--cover-letter] [--reference] [--source LinkedIn] [--contact-name "Jo Park" --contact-title Recruiter --contact-email jo@stripe.com] [--notes "..."]` |
-| Find applications | `list [--status Applied] [--source LinkedIn] [--search "stripe"] [--since 2026-11-01] [--limit 20]` |
+| Log an application | `add --company "Stripe" --title "Backend Engineer" --location "Remote" --link "https://..." [--website stripe.com] [--status Applied] [--date YYYY-MM-DD] [--posted YYYY-MM-DD] [--deadline YYYY-MM-DD] [--cover-letter] [--reference] [--source LinkedIn] [--contact-name "Jo Park" --contact-title Recruiter --contact-email jo@stripe.com] [--notes "..."]` |
+| Find applications | `list [--status Applied] [--source LinkedIn] [--search "stripe"] [--since 2026-11-01] [--sort posted] [--limit 20]` |
 | Show one | `get <id>` |
 | Change status or fields | `update <id> --status Rejected` (any `add` field works; `--cover-letter false` clears a flag; `--notes ""` clears a text field) |
 | Add a dated line to the notes | `update <id> --append-note "Recruiter said the team is hiring two"` |
@@ -49,6 +49,7 @@ Statuses are `Saved`, `Applied`, `Interviewing`, `Accepted`, `Rejected` and `Gho
 
 Each application can also hold:
 
+- **Dates:** `dateApplied` (`--date`), `datePosted` (`--posted`, when the company posted the job), `deadline` (`--deadline`, the last day to apply), plus two set for you: `dateAdded`, the day it went into the tracker, and `statusDate`, the day its status last changed. A status change sets `statusDate` to today, and moving a job off `Saved` sets `dateApplied` to today unless you pass `--date`. Pass `""` to clear `--posted` or `--deadline`. `list --sort` takes `applied` (the default), `posted`, `added`, `deadline` (soonest first) or `updated`.
 - **Source:** how the user found the job. Use one of `LinkedIn`, `Handshake`, `Indeed`, `Company site`, `Referral`, `Career fair`, `Recruiter`, `Glassdoor`, `Wellfound`, `ZipRecruiter`, `Job board` or `Other` when one fits (case doesn't matter); anything else is kept as typed.
 - **Contact:** one person, such as the recruiter or the referral, with a name, title and email. `update` changes only the parts you pass.
 - **Notes:** free text. Prefer `--append-note`, which adds a dated line and keeps what's there; `--notes` replaces everything.
@@ -91,11 +92,11 @@ The networking list keeps the people in the user's job search, separate from the
 This skill does not search for jobs. The companion job-search skill does (it saves its picks here as Saved), and so can your own web search or a job-board tool. When jobs come from somewhere other than the job-search skill, this is where they get saved.
 
 1. Show the user what you found. Save only the jobs they pick, unless they ask you to save all of them.
-2. Add each one with `--status Saved` and its link: `add --company "..." --title "..." --location "..." --link "<job posting url>" --status Saved`. Use the posting's own page as the link, not a search results page.
+2. Add each one with `--status Saved`, its link and the date it was posted: `add --company "..." --title "..." --location "..." --link "<job posting url>" --status Saved --posted YYYY-MM-DD`. Add `--deadline` when the posting gives a last day to apply. Use the posting's own page as the link, not a search results page.
 3. A `DUPLICATE` error means the job is already tracked. Skip it and mention it in your summary.
 4. Finish with one short summary, for example: "Saved 4 jobs. 1 was already in your tracker."
 
-When the user later says they applied to one of these, use `update <id> --status Applied --date <today>`, so the date changes to the day they applied.
+When the user later says they applied to one of these, use `update <id> --status Applied`; the applied date becomes today. Pass `--date` if they applied on another day.
 
 ## Filling details from email
 

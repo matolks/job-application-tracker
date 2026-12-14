@@ -96,11 +96,11 @@ Write everything you found to one JSON file, one entry per job. `score` merges t
 {"jobs": [
   {"company": "Acme Robotics", "title": "Embedded Software Engineer", "location": "Philadelphia, PA",
    "link": "https://boards.greenhouse.io/acme/jobs/123", "source": "Greenhouse",
-   "postedAt": "2026-12-01", "description": "Full posting text, if you read it", "snippet": "Search snippet, if that's all you have"}
+   "postedAt": "2026-12-01", "deadline": "2027-01-15", "description": "Full posting text, if you read it", "snippet": "Search snippet, if that's all you have"}
 ]}
 ```
 
-`company`, `title` and `link` are needed. `source` is where you found it: the board (`Greenhouse`, `Built In`) or the alert (`LinkedIn alert`). Put the posting's full text in `description` whenever you read it. Leave a field out rather than guess. Use the output of `boards` as it is, or merge its `jobs` into the same file.
+`company`, `title` and `link` are needed. `source` is where you found it: the board (`Greenhouse`, `Built In`) or the alert (`LinkedIn alert`). Put the posting's full text in `description` whenever you read it. Always look for the date the job was posted and put it in `postedAt` (YYYY-MM-DD); boards, alert emails and posting pages usually show it, sometimes as "Posted 3 days ago", which you turn into a date. Put the last day to apply in `deadline` when the posting gives one. Leave a field out rather than guess. Use the output of `boards` as it is, or merge its `jobs` into the same file.
 
 ## 4. Scoring
 
@@ -123,9 +123,9 @@ These are rules of thumb, not a verdict on the user. If the user says a dropped 
 
 Show the kept jobs grouped as **Fit**, **Stretch** and **Reach**, one line each: the number `n`, company, title, location and the summary. For stretch and reach jobs, quote what the posting asks for (`experience.quote`). After the list, say how many were dropped and why in a few words, and how many were already in the tracker.
 
-Save only after the user picks: `save --in scored.json --pick 2,5,7`. If they asked to save everything up front ("find jobs and add them"), use `--all`. Jobs are saved with status **Saved**, the canonical link, the location in the tracker's standard form, the source, and a dated note with the summary and the posting's experience line. Anything already tracked is skipped and listed under `skipped`.
+Save only after the user picks: `save --in scored.json --pick 2,5,7`. If they asked to save everything up front ("find jobs and add them"), use `--all`. Jobs are saved with status **Saved**, the date posted and any deadline, the canonical link, the location in the tracker's standard form, the source, and a dated note with the summary and the posting's experience line. Anything already tracked is skipped and listed under `skipped`.
 
-Finish with one line, for example: "Saved 5 jobs to your tracker (2 stretch). 1 was already there." When the user later applies to one, the job-application-tracker skill updates it with `update <id> --status Applied --date <today>`.
+Finish with one line, for example: "Saved 5 jobs to your tracker (2 stretch). 1 was already there." When the user later applies to one, the job-application-tracker skill updates it with `update <id> --status Applied`, which sets the applied date to today.
 
 ## Errors
 

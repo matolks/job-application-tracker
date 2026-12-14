@@ -869,6 +869,7 @@ export function scoreBatch(candidates, profile, applications = [], { today } = {
     keep.description = [keep.description, other.description].sort((a, b) => (b ?? "").length - (a ?? "").length)[0] ?? "";
     keep.location = keep.location || other.location;
     keep.postedAt = keep.postedAt || other.postedAt;
+    keep.deadline = keep.deadline || other.deadline;
     keep.alsoFoundOn = [...new Set([...(keep.alsoFoundOn ?? []), other.trackerSource])].filter((s) => s !== keep.trackerSource);
     unique.set(jobKey(keep.company, keep.title), keep);
     if (byLink && jobKey(existing.company, existing.title) !== jobKey(keep.company, keep.title)) {
@@ -893,6 +894,7 @@ export function scoreBatch(candidates, profile, applications = [], { today } = {
       source: job.trackerSource,
       ...(job.alsoFoundOn?.length ? { alsoFoundOn: job.alsoFoundOn } : {}),
       postedAt: job.postedAt ?? "",
+      ...(job.deadline ? { deadline: job.deadline } : {}),
       verdict: result.verdict,
       score: result.score,
       summary: result.summary,

@@ -288,7 +288,7 @@ button {
 /* 9-column grid: date | company | job title | source | link | cover | ref | status | actions */
 .table-grid {
   display: grid;
-  grid-template-columns: 96px 1.3fr 1.2fr 0.75fr 64px 90px 90px 124px 130px;
+  grid-template-columns: 118px 1.3fr 1.2fr 0.75fr 64px 90px 90px 124px 130px;
   align-items: center;
   gap: 14px;
   padding: 0 20px;
@@ -830,6 +830,7 @@ button {
 .table-toolbar {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
   margin: -4px 0 10px;
 }
 
@@ -2166,4 +2167,39 @@ button {
     animation-delay: 0ms !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* Dates column: the main date, and the posted date or deadline under it */
+.date-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.date-main {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.date-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.date-sub--soon {
+  color: var(--warning-text);
+  font-weight: 700;
+}
+
+.date-sub--past {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.date-history {
+  margin-top: -6px;
 }

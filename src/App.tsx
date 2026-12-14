@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ArrowUpDown,
   ChevronDown,
   ExternalLink,
   FolderOpen,
@@ -26,10 +27,13 @@ import {
   SOURCES,
   isKnownLocation,
   normalizeLocation,
+  withDateChanges,
 } from "../core/catalog.js";
 import { Combobox } from "./Combobox";
 import { CompanyLogo } from "./CompanyLogo";
 import { DetailsFields } from "./DetailsFields";
+import { DATE_SORTS, sortByDate, type DateSort } from "./dates";
+import { JobDateCell } from "./JobDateCell";
 import { Networking } from "./Networking";
 import { isFollowUpDue, useContacts } from "./contacts";
 import { SearchRulesPanel } from "./SearchSettings";
@@ -180,6 +184,8 @@ function App() {
   const [newCoverLetter, setNewCoverLetter] = useState(false);
   const [newReference, setNewReference] = useState(false);
   const [newStatus, setNewStatus] = useState<ApplicationStatus>("Saved");
+  const [newPosted, setNewPosted] = useState("");
+  const [newDeadline, setNewDeadline] = useState("");
   const [newDetails, setNewDetails] = useState<Details>(emptyDetails);
   const [editDetails, setEditDetails] = useState<Details>(emptyDetails);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -191,6 +197,9 @@ function App() {
   const [editCoverLetter, setEditCoverLetter] = useState(false);
   const [editReference, setEditReference] = useState(false);
   const [editDate, setEditDate] = useState("");
+  const [editPosted, setEditPosted] = useState("");
+  const [editDeadline, setEditDeadline] = useState("");
+  const [dateSort, setDateSort] = useState<DateSort>("added");
   const [locationFilter, setLocationFilter] = useState(ALL_LOCATIONS);
   const [showLogos, setShowLogos] = useState(true);
   const [openActionId, setOpenActionId] = useState<number | null>(null);
@@ -337,7 +346,7 @@ function App() {
 
   const visibleApplications = useMemo(() => {
     const query = searchTerm.toLowerCase().trim();
-    return applications.filter(
+    const matching = applications.filter(
       (app) =>
         app.status === activeStatus &&
         (activeLocationFilter === ALL_LOCATIONS || locationKey(app) === activeLocationFilter) &&
@@ -350,7 +359,8 @@ function App() {
           app.notes ?? "",
         ].some((field) => field.toLowerCase().includes(query)),
     );
-  }, [applications, activeStatus, activeLocationFilter, searchTerm]);
+    return sortByDate(matching, dateSort, todayIsoDate());
+  }, [applications, activeStatus, activeLocationFilter, searchTerm, dateSort]);
 
   const groupedApplications = useMemo(() => {
     const groups = new Map<string, JobApplication[]>();
@@ -410,10 +420,11 @@ function App() {
   }, [people]);
 
   const openActionApp = applications.find((a) => a.id === openActionId) ?? null;
+  const editingApp = applications.find((a) => a.id === editingId) ?? null;
 
   function updateStatus(id: number, status: ApplicationStatus) {
     setApplications((prev) =>
-      prev.map((app) => (app.id === id ? { ...app, status } : app)),
+      prev.map((app) => (app.id === id ? withDateChanges(app, { ...app, status }, todayIsoDate()) : app)),
     );
   }
 
@@ -442,6 +453,10 @@ function App() {
     const application: JobApplication = {
       id: nextApplicationId(applications),
       dateApplied: todayIsoDate(),
+      dateAdded: todayIsoDate(),
+      datePosted: newPosted,
+      deadline: newDeadline,
+      statusDate: todayIsoDate(),
       companyName: newCompanyName.trim(),
       jobTitle: newJobTitle.trim(),
       location: normalizeLocation(newLocation).location,
@@ -461,6 +476,8 @@ function App() {
     setNewCoverLetter(false);
     setNewReference(false);
     setNewStatus("Saved");
+    setNewPosted("");
+    setNewDeadline("");
     setNewDetails(emptyDetails());
     setIsAddOpen(false);
     setActiveStatus(newStatus);
@@ -478,6 +495,8 @@ function App() {
     setEditCoverLetter(app.coverLetter);
     setEditReference(app.reference);
     setEditDate(app.dateApplied);
+    setEditPosted(app.datePosted ?? "");
+    setEditDeadline(app.deadline ?? "");
     setEditDetails(detailsFrom(app));
   }
 
@@ -493,7 +512,7 @@ function App() {
     setApplications((prev) =>
       prev.map((app) =>
         app.id === editingId
-          ? {
+          ? withDateChanges(app, {
               ...app,
               ...details,
               status: statusAfterInterviews(app.status, details.interviews),
@@ -505,7 +524,9 @@ function App() {
               coverLetter: editCoverLetter,
               reference: editReference,
               dateApplied: editDate,
-            }
+              datePosted: editPosted,
+              deadline: editDeadline,
+            }, todayIsoDate())
           : app,
       ),
     );
@@ -678,8 +699,18 @@ function App() {
         />
       ) : (
       <section className="view-enter">
-        {locationsInTab.length > 1 && (
-          <div className="table-toolbar">
+        <div className="table-toolbar">
+          <label className="location-filter" title="Sort">
+            <ArrowUpDown size={14} strokeWidth={2.4} aria-hidden />
+            <select value={dateSort} onChange={(e) => setDateSort(e.target.value as DateSort)} aria-label="Sort applications">
+              {DATE_SORTS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {locationsInTab.length > 1 && (
             <label className="location-filter">
               <MapPin size={14} strokeWidth={2.4} aria-hidden />
               <select
@@ -695,10 +726,10 @@ function App() {
                 ))}
               </select>
             </label>
-          </div>
-        )}
+          )}
+        </div>
         <div className="table-header table-grid">
-          <span>Date</span>
+          <span>Dates</span>
           <span>Company</span>
           <span>Job Title</span>
           <span>Source</span>
@@ -727,7 +758,7 @@ function App() {
                   </div>
                   {apps.map((app) => (
                     <article className="application-row table-grid" key={app.id}>
-                      <span className="date-text">{app.dateApplied}</span>
+                      <JobDateCell app={app} today={today} />
                       <span className="company-cell" title={app.companyName}>
                         {showLogos && <CompanyLogo app={app} />}
                         <span className="company-name">{app.companyName}</span>
@@ -907,6 +938,16 @@ function App() {
               />
               <LocationHint value={newLocation} />
             </label>
+            <div className="form-pair">
+              <label>
+                Date posted
+                <input type="date" value={newPosted} onChange={(e) => setNewPosted(e.target.value)} />
+              </label>
+              <label>
+                Deadline
+                <input type="date" value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} />
+              </label>
+            </div>
             <div className="checkbox-row">
               <label>
                 <input
@@ -1019,14 +1060,28 @@ function App() {
               />
               <LocationHint value={editLocation} />
             </label>
-            <label>
-              Date
-              <input
-                type="date"
-                value={editDate}
-                onChange={(e) => setEditDate(e.target.value)}
-              />
-            </label>
+            <div className="form-pair">
+              <label>
+                Date posted
+                <input type="date" value={editPosted} onChange={(e) => setEditPosted(e.target.value)} />
+              </label>
+              <label>
+                Deadline
+                <input type="date" value={editDeadline} onChange={(e) => setEditDeadline(e.target.value)} />
+              </label>
+            </div>
+            {editingApp && editingApp.status !== "Saved" && (
+              <label>
+                Date applied
+                <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} />
+              </label>
+            )}
+            {editingApp && (
+              <span className="field-hint date-history">
+                Added {shortDate(editingApp.dateAdded || editingApp.dateApplied)}
+                {editingApp.statusDate && ` · ${editingApp.status} since ${shortDate(editingApp.statusDate)}`}
+              </span>
+            )}
             <div className="checkbox-row">
               <label>
                 <input
