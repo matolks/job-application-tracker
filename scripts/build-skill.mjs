@@ -1,7 +1,8 @@
 // Copies core/store.js, core/catalog.js and the license into each skill
 // folder, so a skill works on its own when someone downloads just that
 // folder. The job-search skill needs them to save jobs to the tracker,
-// plus core/search-files.js for the search profile and resumes.
+// plus core/search-files.js for the search profile and resumes. The tracker
+// skill also gets core/contacts.js for the networking list.
 // With --check it changes nothing and just reports if the copy is stale.
 import fs from "node:fs";
 import path from "node:path";
@@ -19,6 +20,11 @@ const outputs = skillDirs.flatMap((skillDir) => [
   { target: path.join(skillDir, "scripts", "catalog.mjs"), content: copied("catalog.js") },
   { target: path.join(skillDir, "LICENSE"), content: fs.readFileSync(path.join(root, "LICENSE"), "utf8") },
 ]);
+// Only the tracker skill keeps the networking contacts.
+outputs.push({
+  target: path.join(root, "skill", "job-application-tracker", "scripts", "contacts.mjs"),
+  content: copied("contacts.js"),
+});
 // Only the job-search skill reads the search profile and the resumes.
 outputs.push({
   target: path.join(root, "skill", "job-search", "scripts", "search-files.mjs"),

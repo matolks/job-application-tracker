@@ -26,6 +26,15 @@ contextBridge.exposeInMainWorld("appStorage", {
       return () => ipcRenderer.removeListener("search:changed", listener);
     },
   },
+  contacts: {
+    load: () => ipcRenderer.invoke("contacts:load"),
+    save: (state) => ipcRenderer.invoke("contacts:save", state),
+    onExternalChange: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on("contacts:changed", listener);
+      return () => ipcRenderer.removeListener("contacts:changed", listener);
+    },
+  },
   onExternalChange: (callback) => {
     const listener = (_event, state) => callback(state);
     ipcRenderer.on("app-state:changed", listener);

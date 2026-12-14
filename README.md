@@ -59,6 +59,7 @@ After that, open it again with `npm start` from the project folder. To update, r
 - **Location filter** above the table shows one place at a time.
 - **Interviews** are logged per application, each with a date, the interviewer and when you sent a thank-you. Adding one moves the application to Interviewing. A row shows "Thank-you owed" once an interview has passed without one, or the date of the next interview.
 - **Source, contact and notes:** where you found the job (LinkedIn, Handshake, a referral and so on), one person to follow up with, and anything else worth remembering. Search looks in all three.
+- **Networking** (the people button in the header) keeps the people in your search: name, company, title, how you know them, email, phone, LinkedIn, how you met, when you last talked, when to follow up, and notes. Link someone to the applications they're part of, like a referral; they show up on that application too. **Log** records a conversation, which moves the last-talked date and adds a dated note. Follow-ups that are due are marked, and the filter can show just those.
 - **Job search** in Settings shows the job search skill's rules: titles, skills, places, companies, years of experience, internships and co-ops. Edit them there or by asking your assistant; both change the same file. **Restore previous** undoes the last change, and **Import file** loads a profile you saved somewhere else. Your assistant builds the rules from your resume; the app doesn't read resumes.
 
 Changes your assistant makes show up in the open window, with a short "Updated outside the app" note in the header.
@@ -80,6 +81,8 @@ Copy the skill folder into your assistant's skills folder, as in the quick start
 - "Find me backend jobs in Boston and save the ones I pick."
 - "How's my job search going this month?"
 - "Mark anything I haven't heard back from in 30 days as ghosted."
+- "Add Jo Park, a recruiter at Stripe, and remind me to follow up next Friday."
+- "I had coffee with Jo today. Who else do I owe a follow-up?"
 - "Check my email and fill in my interviews and recruiter contacts." (only if your assistant can read your email)
 
 If your assistant has a mail connector, such as Gmail, the skill can look up application confirmations, interview invites, recruiter contacts, thank-yous you sent and rejections. It shows you the changes it found and makes them only after you say yes. It never sends mail, and the tracker itself never connects to your email.
@@ -109,6 +112,7 @@ Try "find me embedded and systems jobs in New York or Philly and show me the bes
 | Applications | `~/.job-application-tracker/applications.json` |
 | Automatic backups (one before every change) | `~/.job-application-tracker/backups/` |
 | Saved company logos | `~/.job-application-tracker/logos/` |
+| Networking contacts | `~/.job-application-tracker/contacts.json` |
 | Job search rules | `~/.job-application-tracker/search-profile.json` (the one before the last change is `search-profile.previous.json`) |
 | Resumes | `~/.job-application-tracker/resumes/` |
 
@@ -148,7 +152,7 @@ npm run build       # type-check and build the app into dist/
 npm run desktop     # run the app with live reload while you edit src/
 ```
 
-- Saving and loading lives in `core/store.js`, and the list of places and job titles in `core/catalog.js`. The skills and the app share both. The search profile and resumes are handled in `core/search-files.js`, shared by the app and the job search skill. After changing any of these, run `npm run build:skill` to update the copies in the skill folders. `npm run build` fails if you forget.
+- Saving and loading lives in `core/store.js`, and the list of places and job titles in `core/catalog.js`. The skills and the app share both. The search profile and resumes are handled in `core/search-files.js`, shared by the app and the job search skill. Networking contacts are in `core/contacts.js`, shared by the app and the tracker skill. After changing any of these, run `npm run build:skill` to update the copies in the skill folders. `npm run build` fails if you forget.
 - The job search skill's matching and scoring is in `skill/job-search/scripts/lib.mjs`.
 - The app's colours are CSS variables at the top of `src/App.css`.
 - The app icon is in `build/` as `icon.png`, `icon.icns` (Mac) and `icon.ico` (Windows).

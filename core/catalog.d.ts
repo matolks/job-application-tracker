@@ -7,3 +7,6 @@ export declare function normalizeLocation(input: unknown): { location: string; c
 export declare function isKnownLocation(value: unknown): boolean;
 export declare const SOURCES: string[];
 export declare function normalizeSource(input: unknown): string;
+export declare const RELATIONSHIPS: string[];
+export declare function normalizeRelationship(input: unknown): string;
+export declare function normalizeLinkedIn(raw: unknown): string;

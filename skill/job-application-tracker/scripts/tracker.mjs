@@ -15,7 +15,22 @@ import {
   thankYousOwed,
   todayIsoDate,
 } from "./store.mjs";
-import { JOB_TITLES, SOURCES, normalizeLocation, normalizeSource } from "./catalog.mjs";
+import {
+  JOB_TITLES,
+  RELATIONSHIPS,
+  SOURCES,
+  normalizeLocation,
+  normalizeRelationship,
+  normalizeSource,
+} from "./catalog.mjs";
+import {
+  appendDatedNote,
+  createContactStore,
+  findSamePerson,
+  followUpsDue,
+  nextContactId,
+  normalizeLinkedIn,
+} from "./contacts.mjs";
 
 const HELP = `Usage: node tracker.mjs <command> [options]
 
@@ -46,8 +61,22 @@ Commands
   migrate                            Import data from the old desktop database (v1.1.1 and earlier)
   where                              Show where data is stored
 
+Networking
+  contact add    --name N [--company C] [--title T] [--relationship R] [--email E]
+                 [--phone P] [--linkedin URL] [--how-met TEXT] [--last-contacted D]
+                 [--follow-up D] [--application <id>]... [--notes TEXT] [--allow-duplicate]
+  contact update <contact-id> [any contact add option] [--append-note TEXT]
+                 [--unlink-application <id>]...   (pass "" to clear a text field or date)
+  contact list   [--search TEXT] [--company C] [--relationship R] [--application <id>] [--limit N]
+  contact get    <contact-id>
+  contact log    <contact-id> --note TEXT [--date D] [--follow-up D]
+  contact delete <contact-id>
+  contact restore --latest
+  follow-ups     [--days N]          Contacts to follow up with today (or within N days)
+
 Statuses: ${STATUSES.join(", ")}
 Sources: ${SOURCES.join(", ")} (anything else is kept as typed)
+Relationships: ${RELATIONSHIPS.join(", ")} (anything else is kept as typed)
 Data folder: $JOB_TRACKER_DIR or ~/.job-application-tracker`;
 
 const OPTIONS = {
@@ -80,6 +109,17 @@ const OPTIONS = {
   file: { type: "string" },
   latest: { type: "boolean" },
   help: { type: "boolean", short: "h" },
+  name: { type: "string" },
+  relationship: { type: "string" },
+  email: { type: "string" },
+  phone: { type: "string" },
+  linkedin: { type: "string" },
+  "how-met": { type: "string" },
+  "last-contacted": { type: "string" },
+  "follow-up": { type: "string" },
+  application: { type: "string", multiple: true },
+  "unlink-application": { type: "string", multiple: true },
+  note: { type: "string" },
 };
 
 function fail(code, message, details) {
@@ -273,6 +313,231 @@ function findOrFail(applications, id) {
   return app;
 }
 
+// --- Networking contacts ---------------------------------------------------
+
+function parseContactEmail(value) {
+  if (value === undefined) return undefined;
+  const email = value.trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    fail("INVALID_ARGUMENT", "--email must look like name@example.com.");
+  }
+  return email;
+}
+
+// A date, or "" to clear it.
+function parseOptionalDate(value, name) {
+  if (value === undefined) return undefined;
+  if (!value.trim()) return "";
+  return parseDate(value.trim(), name);
+}
+
+function parseContactId(value) {
+  const id = Number(value);
+  if (value === undefined || !Number.isInteger(id) || id < 1) {
+    fail("INVALID_ARGUMENT", "A contact id is required.");
+  }
+  return id;
+}
+
+function parseIdList(values, name) {
+  return (values ?? []).flatMap((v) => v.split(",")).map((v) => {
+    const id = Number(v.trim());
+    if (!Number.isFinite(id) || id < 1) fail("INVALID_ARGUMENT", `--${name} needs application ids.`);
+    return id;
+  });
+}
+
+// The contact fields that were passed. "" clears a field.
+function contactFields(values) {
+  const fields = {};
+  if (values.name !== undefined) fields.name = values.name.trim();
+  if (values.company !== undefined) fields.company = values.company.trim();
+  if (values.title !== undefined) fields.title = values.title.trim();
+  if (values.relationship !== undefined) fields.relationship = normalizeRelationship(values.relationship);
+  if (values.email !== undefined) fields.email = parseContactEmail(values.email);
+  if (values.phone !== undefined) fields.phone = values.phone.trim();
+  if (values.linkedin !== undefined) fields.linkedin = normalizeLinkedIn(values.linkedin);
+  if (values["how-met"] !== undefined) fields.howMet = values["how-met"].trim();
+  if (values["last-contacted"] !== undefined) fields.lastContacted = parseOptionalDate(values["last-contacted"], "last-contacted");
+  if (values["follow-up"] !== undefined) fields.nextFollowUp = parseOptionalDate(values["follow-up"], "follow-up");
+  if (values.notes !== undefined) fields.notes = values.notes.trim();
+  return fields;
+}
+
+function applicationSummary(app) {
+  return { id: app.id, companyName: app.companyName, jobTitle: app.jobTitle, status: app.status };
+}
+
+function assertApplicationsExist(applications, ids) {
+  for (const id of ids) {
+    if (!applications.some((a) => a.id === id)) fail("NOT_FOUND", `No application with id ${id}.`);
+  }
+}
+
+function findContactOrFail(people, id) {
+  const person = people.find((p) => p.id === id);
+  if (!person) fail("NOT_FOUND", `No contact with id ${id}.`);
+  return person;
+}
+
+// A contact plus the applications it's linked to.
+function withApplications(person, applications) {
+  const linked = person.applicationIds
+    .map((id) => applications.find((a) => a.id === id))
+    .filter(Boolean)
+    .map(applicationSummary);
+  const missing = person.applicationIds.filter((id) => !applications.some((a) => a.id === id));
+  return {
+    ...person,
+    applications: linked,
+    ...(missing.length ? { missingApplicationIds: missing } : {}),
+  };
+}
+
+// Stats still work if the contacts file is damaged; contact commands say so.
+function readContactsOrEmpty(store) {
+  try {
+    return createContactStore({ dataDir: store.dataDir }).read().contacts;
+  } catch {
+    return [];
+  }
+}
+
+const contactCommands = {
+  add(contacts, applications, values) {
+    const fields = contactFields(values);
+    if (!fields.name) fail("INVALID_ARGUMENT", "--name is required.");
+    const applicationIds = parseIdList(values.application, "application");
+    assertApplicationsExist(applications, applicationIds);
+    // With no company given, use the first linked application's.
+    if (!fields.company && applicationIds.length) {
+      fields.company = applications.find((a) => a.id === applicationIds[0]).companyName;
+    }
+    let added;
+    contacts.update((people) => {
+      const same = findSamePerson(people, fields);
+      if (same && !values["allow-duplicate"]) {
+        fail(
+          "DUPLICATE",
+          "This person is already in your contacts. Update them, or pass --allow-duplicate.",
+          { existing: same, matchedOn: fields.email && same.email.toLowerCase() === fields.email.toLowerCase() ? "email" : "name-and-company" },
+        );
+      }
+      added = { id: nextContactId(people), ...fields, applicationIds };
+      return [...people, added];
+    });
+    const saved = findContactOrFail(contacts.read().contacts, added.id);
+    return { ok: true, contact: withApplications(saved, applications) };
+  },
+
+  update(contacts, applications, values, id) {
+    const fields = contactFields(values);
+    const link = parseIdList(values.application, "application");
+    const unlink = new Set(parseIdList(values["unlink-application"], "unlink-application"));
+    assertApplicationsExist(applications, link);
+    const appendText = values["append-note"];
+    if (appendText !== undefined && !appendText.trim()) fail("INVALID_ARGUMENT", "--append-note cannot be empty.");
+    if (!Object.keys(fields).length && !link.length && !unlink.size && appendText === undefined) {
+      fail("INVALID_ARGUMENT", "Nothing to update. Pass at least one field.");
+    }
+    if (fields.name === "") fail("INVALID_ARGUMENT", "--name cannot be empty.");
+    let before;
+    contacts.update((people) => {
+      before = findContactOrFail(people, id);
+      return people.map((p) => {
+        if (p.id !== id) return p;
+        const next = { ...p, ...fields };
+        next.applicationIds = [...new Set([...p.applicationIds, ...link])].filter((a) => !unlink.has(a));
+        if (appendText !== undefined) next.notes = appendDatedNote(next.notes, appendText);
+        return next;
+      });
+    });
+    const after = findContactOrFail(contacts.read().contacts, id);
+    return { ok: true, before, contact: withApplications(after, applications) };
+  },
+
+  list(contacts, applications, values) {
+    const query = (values.search ?? "").trim().toLowerCase();
+    const company = (values.company ?? "").trim().toLowerCase();
+    const relationship = values.relationship !== undefined ? normalizeRelationship(values.relationship).toLowerCase() : "";
+    const [applicationId] = parseIdList(values.application, "application");
+    const limit = parsePositiveInt(values.limit, "limit");
+    let people = contacts.read().contacts;
+    if (company) people = people.filter((p) => p.company.toLowerCase().includes(company));
+    if (relationship) people = people.filter((p) => p.relationship.toLowerCase() === relationship);
+    if (applicationId) people = people.filter((p) => p.applicationIds.includes(applicationId));
+    if (query) {
+      people = people.filter((p) =>
+        [p.name, p.company, p.title, p.relationship, p.email, p.howMet, p.notes].some((f) =>
+          f.toLowerCase().includes(query),
+        ),
+      );
+    }
+    people = [...people].sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+    const total = people.length;
+    if (limit) people = people.slice(0, limit);
+    return { ok: true, total, count: people.length, contacts: people };
+  },
+
+  get(contacts, applications, values, id) {
+    return { ok: true, contact: withApplications(findContactOrFail(contacts.read().contacts, id), applications) };
+  },
+
+  // A conversation: sets the last-contacted date and adds a dated note. A
+  // follow-up date that has now passed is cleared, unless a new one is given.
+  log(contacts, applications, values, id) {
+    const note = (values.note ?? "").trim();
+    if (!note) fail("INVALID_ARGUMENT", "--note is required, like --note \"Coffee chat about the team\".");
+    const date = parseDate(values.date ?? todayIsoDate());
+    const followUp = parseOptionalDate(values["follow-up"], "follow-up");
+    let before;
+    contacts.update((people) => {
+      before = findContactOrFail(people, id);
+      return people.map((p) => {
+        if (p.id !== id) return p;
+        const next = { ...p, notes: appendDatedNote(p.notes, note, date) };
+        if (!p.lastContacted || date > p.lastContacted) next.lastContacted = date;
+        if (followUp !== undefined) next.nextFollowUp = followUp;
+        else if (p.nextFollowUp && p.nextFollowUp <= date) next.nextFollowUp = "";
+        return next;
+      });
+    });
+    const after = findContactOrFail(contacts.read().contacts, id);
+    return { ok: true, before, contact: withApplications(after, applications) };
+  },
+
+  delete(contacts, applications, values, id) {
+    let removed;
+    contacts.update((people) => {
+      removed = findContactOrFail(people, id);
+      return people.filter((p) => p.id !== id);
+    });
+    return { ok: true, deleted: removed };
+  },
+
+  restore(contacts, applications, values) {
+    if (!values.latest) fail("INVALID_ARGUMENT", "Pass --latest.");
+    const result = contacts.restoreLatestBackup();
+    if (!result) fail("NO_BACKUP", "No valid automatic contacts backup found.");
+    return { ok: true, restoredFrom: result.restoredFrom, count: result.state.contacts.length };
+  },
+};
+
+function followUpList(people, applications, today, days) {
+  return followUpsDue(people, today, days).map((p) => ({
+    id: p.id,
+    name: p.name,
+    company: p.company,
+    title: p.title,
+    relationship: p.relationship,
+    email: p.email,
+    lastContacted: p.lastContacted,
+    nextFollowUp: p.nextFollowUp,
+    overdue: p.nextFollowUp < today,
+    applications: withApplications(p, applications).applications,
+  }));
+}
+
 const commands = {
   list(store, values) {
     const status = parseStatus(values.status);
@@ -299,7 +564,12 @@ const commands = {
 
   get(store, values, positionals) {
     const id = parseId(positionals[0]);
-    return { ok: true, application: findOrFail(store.read().applications, id) };
+    const application = findOrFail(store.read().applications, id);
+    const people = createContactStore({ dataDir: store.dataDir })
+      .read()
+      .contacts.filter((p) => p.applicationIds.includes(id))
+      .map((p) => ({ id: p.id, name: p.name, title: p.title, relationship: p.relationship, email: p.email }));
+    return { ok: true, application, people };
   },
 
   add(store, values) {
@@ -397,6 +667,13 @@ const commands = {
       removed = findOrFail(apps, id);
       return apps.filter((a) => a.id !== id);
     });
+    // Contacts linked to it stay, just without the link.
+    const contacts = createContactStore({ dataDir: store.dataDir });
+    if (contacts.exists()) {
+      contacts.update((people) =>
+        people.map((p) => ({ ...p, applicationIds: p.applicationIds.filter((a) => a !== id) })),
+      );
+    }
     return { ok: true, deleted: removed };
   },
 
@@ -560,6 +837,7 @@ const commands = {
       thankYousOwed: owedList(apps, today),
       staleDays,
       staleApplied: stale,
+      followUpsDue: followUpList(readContactsOrEmpty(store), apps, today, 0),
     };
   },
 
@@ -624,6 +902,24 @@ const commands = {
     };
   },
 
+  contact(store, values, positionals) {
+    const [action, rawId] = positionals;
+    const handler = contactCommands[action];
+    if (!handler) {
+      fail("INVALID_ARGUMENT", "Use contact add, update, list, get, log, delete or restore.");
+    }
+    const contacts = createContactStore({ dataDir: store.dataDir });
+    const id = ["update", "get", "log", "delete"].includes(action) ? parseContactId(rawId) : undefined;
+    return handler(contacts, store.read().applications, values, id);
+  },
+
+  "follow-ups"(store, values) {
+    const days = values.days !== undefined ? parsePositiveInt(values.days, "days") : 0;
+    const contacts = createContactStore({ dataDir: store.dataDir });
+    const due = followUpList(contacts.read().contacts, store.read().applications, todayIsoDate(), days);
+    return { ok: true, count: due.length, followUps: due };
+  },
+
   where(store) {
     return {
       ok: true,
@@ -631,6 +927,7 @@ const commands = {
       dataFile: store.dataFile,
       backupDir: store.backupDir,
       dataFileExists: store.exists(),
+      contactsFile: createContactStore({ dataDir: store.dataDir }).contactsFile,
     };
   },
 };

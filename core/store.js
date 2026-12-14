@@ -170,7 +170,7 @@ function timestampForFileName() {
   return new Date().toISOString().replace(/[:.]/g, "-");
 }
 
-function writeJsonAtomic(filePath, value) {
+export function writeJsonAtomic(filePath, value) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tempPath = `${filePath}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`;
   fs.writeFileSync(tempPath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
@@ -181,47 +181,50 @@ function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+// Only one program saves at a time. If the app and the skill both try at
+// once, the second waits a moment instead of clobbering the first. The
+// applications and the contacts share this one lock.
+export function withDataLock(dataDir, fn) {
+  const lockFile = path.join(dataDir, LOCK_FILE_NAME);
+  fs.mkdirSync(path.join(dataDir, "backups"), { recursive: true });
+  const started = Date.now();
+  let fd = null;
+  while (fd === null) {
+    try {
+      fd = fs.openSync(lockFile, "wx");
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - fs.statSync(lockFile).mtimeMs > LOCK_STALE_MS) {
+          fs.rmSync(lockFile, { force: true });
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() - started > LOCK_TIMEOUT_MS) {
+        throw new TrackerError("LOCKED", `Data file is locked by another process (${lockFile}).`);
+      }
+      sleepSync(25);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    fs.closeSync(fd);
+    fs.rmSync(lockFile, { force: true });
+  }
+}
+
 export function createStore({ dataDir = resolveDataDir() } = {}) {
   const dataFile = path.join(dataDir, DATA_FILE_NAME);
-  const lockFile = path.join(dataDir, LOCK_FILE_NAME);
   const backupDir = path.join(dataDir, "backups");
 
   function ensureDirs() {
     fs.mkdirSync(backupDir, { recursive: true });
   }
 
-  // Only one program saves at a time. If the app and the skill both try at
-  // once, the second waits a moment instead of clobbering the first.
-  function withLock(fn) {
-    ensureDirs();
-    const started = Date.now();
-    let fd = null;
-    while (fd === null) {
-      try {
-        fd = fs.openSync(lockFile, "wx");
-      } catch (error) {
-        if (error.code !== "EEXIST") throw error;
-        try {
-          if (Date.now() - fs.statSync(lockFile).mtimeMs > LOCK_STALE_MS) {
-            fs.rmSync(lockFile, { force: true });
-            continue;
-          }
-        } catch {
-          continue;
-        }
-        if (Date.now() - started > LOCK_TIMEOUT_MS) {
-          throw new TrackerError("LOCKED", `Data file is locked by another process (${lockFile}).`);
-        }
-        sleepSync(25);
-      }
-    }
-    try {
-      return fn();
-    } finally {
-      fs.closeSync(fd);
-      fs.rmSync(lockFile, { force: true });
-    }
-  }
+  const withLock = (fn) => withDataLock(dataDir, fn);
 
   function readUnlocked() {
     let raw;

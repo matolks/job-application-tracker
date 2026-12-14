@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   ChevronDown,
   ExternalLink,
   FolderOpen,
@@ -14,6 +15,7 @@ import {
   StickyNote,
   Trash2,
   Upload,
+  Users,
   X,
 } from "lucide-react";
 import "./App.css";
@@ -28,6 +30,8 @@ import {
 import { Combobox } from "./Combobox";
 import { CompanyLogo } from "./CompanyLogo";
 import { DetailsFields } from "./DetailsFields";
+import { Networking } from "./Networking";
+import { isFollowUpDue, useContacts } from "./contacts";
 import { SearchRulesPanel } from "./SearchSettings";
 import {
   cleanDetails,
@@ -161,6 +165,9 @@ function App() {
   // Problems stay until dismissed; plain updates fade on their own.
   const isWarning = /could not|moved to|redo/i.test(storageMessage);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [view, setView] = useState<"applications" | "networking">("applications");
+  const [isAddContactOpen, setIsAddContactOpen] = useState(false);
+  const { people, save: saveContacts } = useContacts(setStorageMessage);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   // Unsaved edits in the Job search tab, so closing Settings can ask first.
@@ -290,6 +297,7 @@ function App() {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       setIsAddOpen(false);
+      setIsAddContactOpen(false);
       closeSettings();
       setEditingId(null);
       setOpenActionId(null);
@@ -392,6 +400,14 @@ function App() {
 
   // Worked out once per render; the app is rarely open across midnight.
   const today = todayIsoDate();
+  const followUpsDue = people.filter((p) => isFollowUpDue(p, today)).length;
+  const peopleByApplication = useMemo(() => {
+    const map = new Map<number, typeof people>();
+    for (const person of people) {
+      for (const id of person.applicationIds) map.set(id, [...(map.get(id) ?? []), person]);
+    }
+    return map;
+  }, [people]);
 
   const openActionApp = applications.find((a) => a.id === openActionId) ?? null;
 
@@ -407,6 +423,12 @@ function App() {
       return;
     }
     setApplications((prev) => prev.filter((item) => item.id !== app.id));
+    // Contacts linked to it stay, just without the link.
+    if (people.some((p) => p.applicationIds.includes(app.id))) {
+      saveContacts(
+        people.map((p) => ({ ...p, applicationIds: p.applicationIds.filter((id) => id !== app.id) })),
+      );
+    }
   }
 
   function handleLinkChange(value: string) {
@@ -552,6 +574,18 @@ function App() {
   return (
     <main className="app-shell">
       <header className="top-bar">
+        {view === "networking" ? (
+          <nav className="status-slider" aria-label="Views">
+            <button className="status-tab" onClick={() => setView("applications")}>
+              <ArrowLeft size={15} strokeWidth={2.4} aria-hidden />
+              Applications
+            </button>
+            <button className="status-tab active" aria-pressed="true">
+              Networking
+              <span className="count-badge">{people.length}</span>
+            </button>
+          </nav>
+        ) : (
         <nav className="status-slider" aria-label="Application status filter">
           {STATUSES.map((status) => (
             <button
@@ -565,6 +599,7 @@ function App() {
             </button>
           ))}
         </nav>
+        )}
         <div className="top-actions">
           {storageMessage && (
             <div
@@ -584,7 +619,7 @@ function App() {
               </button>
             </div>
           )}
-          <label className="search-box" aria-label="Search companies">
+          <label className="search-box" aria-label={view === "networking" ? "Search contacts" : "Search companies"}>
             <Search size={16} strokeWidth={2.5} aria-hidden />
             <input
               value={searchTerm}
@@ -594,11 +629,20 @@ function App() {
           </label>
           <button
             className="icon-button icon-button--primary"
-            onClick={() => setIsAddOpen(true)}
-            aria-label="Add application"
-            title="Add application"
+            onClick={() => (view === "networking" ? setIsAddContactOpen(true) : setIsAddOpen(true))}
+            aria-label={view === "networking" ? "Add contact" : "Add application"}
+            title={view === "networking" ? "Add contact" : "Add application"}
           >
             <Plus size={20} strokeWidth={2.8} />
+          </button>
+          <button
+            className={`icon-button${view === "networking" ? " active" : ""}`}
+            onClick={() => setView(view === "networking" ? "applications" : "networking")}
+            aria-label="Networking"
+            aria-pressed={view === "networking"}
+            title={followUpsDue ? `Networking: ${followUpsDue} follow-up${followUpsDue === 1 ? "" : "s"} due` : "Networking"}
+          >
+            <Users size={20} strokeWidth={2.2} />
           </button>
           <button
             className="icon-button"
@@ -614,6 +658,17 @@ function App() {
         </div>
       </header>
 
+      {view === "networking" ? (
+        <Networking
+          people={people}
+          applications={applications}
+          onSave={saveContacts}
+          searchTerm={searchTerm}
+          today={today}
+          isAddOpen={isAddContactOpen}
+          onCloseAdd={() => setIsAddContactOpen(false)}
+        />
+      ) : (
       <section>
         {locationsInTab.length > 1 && (
           <div className="table-toolbar">
@@ -680,9 +735,16 @@ function App() {
                       <span
                         className="source-text"
                         title={
-                          app.contact?.name
-                            ? `Contact: ${[app.contact.name, app.contact.title].filter(Boolean).join(", ")}`
-                            : app.source || undefined
+                          [
+                            app.contact?.name
+                              ? `Contact: ${[app.contact.name, app.contact.title].filter(Boolean).join(", ")}`
+                              : app.source,
+                            peopleByApplication.get(app.id)?.length
+                              ? `People: ${peopleByApplication.get(app.id)!.map((p) => p.name).join(", ")}`
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join("\n") || undefined
                         }
                       >
                         {app.source || <span className="muted">—</span>}
@@ -743,6 +805,7 @@ function App() {
           )}
         </div>
       </section>
+      )}
 
       {/* Action menu rendered at root level — escapes backdrop-filter stacking contexts */}
       {openActionApp != null && menuPos != null && (
@@ -980,6 +1043,19 @@ function App() {
               sourceOptions={sourceOptions}
               today={today}
             />
+            {editingId !== null && (peopleByApplication.get(editingId)?.length ?? 0) > 0 && (
+              <fieldset className="field-group">
+                <legend>People</legend>
+                <div className="linked-people">
+                  {peopleByApplication.get(editingId)!.map((p) => (
+                    <span key={p.id} className="chip" title={[p.title, p.email].filter(Boolean).join(", ") || undefined}>
+                      {p.relationship ? `${p.name} (${p.relationship})` : p.name}
+                    </span>
+                  ))}
+                </div>
+                <span className="field-hint">Link or unlink people in Networking.</span>
+              </fieldset>
+            )}
             <div className="modal-actions">
               <button className="secondary-button" onClick={() => setEditingId(null)}>
                 Cancel
