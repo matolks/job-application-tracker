@@ -119,10 +119,15 @@ export function thankYousOwed(application, today = todayIsoDate()) {
 export function normalizeApplication(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const id = Number(value.id);
-  const dateApplied = text(value.dateApplied);
+  const dateApplied = text(value.dateApplied) || todayIsoDate();
   return {
     id: Number.isFinite(id) ? id : Date.now(),
-    dateApplied: dateApplied || todayIsoDate(),
+    dateApplied,
+    // Older entries only have dateApplied, which was the day they were added.
+    dateAdded: isoOrEmpty(value.dateAdded) || dateApplied,
+    datePosted: isoOrEmpty(value.datePosted),
+    deadline: isoOrEmpty(value.deadline),
+    statusDate: isoOrEmpty(value.statusDate) || dateApplied,
     companyName: text(value.companyName),
     jobTitle: text(value.jobTitle),
     location: text(value.location),

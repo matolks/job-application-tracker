@@ -5,7 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createStore } from "../core/store.js";
+import { withDateChanges } from "../core/catalog.js";
+import { createStore, normalizeApplication, todayIsoDate } from "../core/store.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cli = path.join(root, "skill", "job-application-tracker", "scripts", "tracker.mjs");
@@ -120,7 +121,7 @@ test("CLI add, duplicate guard, update, ghost and stats", () => {
   const updated = run(dir, "update", String(added.application.id), "--cover-letter", "--status", "saved");
   assert.equal(updated.application.coverLetter, true);
   assert.equal(updated.application.status, "Saved");
-  run(dir, "update", String(added.application.id), "--status", "Applied");
+  run(dir, "update", String(added.application.id), "--status", "Applied", "--date", "2026-01-02");
 
   assert.equal(run(dir, "ghost", "--days", "30", "--dry-run").count, 1);
   assert.equal(run(dir, "list", "--status", "Applied").count, 1);
@@ -129,6 +130,51 @@ test("CLI add, duplicate guard, update, ghost and stats", () => {
 
   assert.equal(run(dir, "update", "999", "--status", "Rejected").error.code, "NOT_FOUND");
   assert.equal(run(dir, "add", "--company", "X", "--title", "Y", "--date", "2026-02-30").error.code, "INVALID_DATE");
+});
+
+test("dates: posted and deadline, and today's date when the status changes", () => {
+  const dir = tempDir();
+  const today = todayIsoDate();
+  const saved = run(dir, "add", "--company", "Acme", "--title", "Engineer", "--status", "Saved",
+    "--date", "2026-01-02", "--posted", "2026-01-01", "--deadline", "2026-03-01").application;
+  assert.equal(saved.datePosted, "2026-01-01");
+  assert.equal(saved.deadline, "2026-03-01");
+  assert.equal(saved.dateAdded, today);
+
+  const id = String(saved.id);
+  const applied = run(dir, "update", id, "--status", "Applied").application;
+  assert.equal(applied.dateApplied, today);
+  assert.equal(applied.statusDate, today);
+
+  const backdated = run(dir, "update", id, "--status", "Rejected", "--date", "2026-01-05").application;
+  assert.equal(backdated.dateApplied, "2026-01-05");
+  assert.equal(run(dir, "update", id, "--deadline", "").application.deadline, "");
+  assert.equal(run(dir, "update", id, "--posted", "yesterday").error.code, "INVALID_DATE");
+
+  run(dir, "add", "--company", "Beta", "--title", "Engineer", "--posted", "2026-02-01");
+  run(dir, "add", "--company", "Gamma", "--title", "Engineer");
+  const byPosted = run(dir, "list", "--sort", "posted").applications.map((a) => a.companyName);
+  assert.deepEqual(byPosted, ["Beta", "Acme", "Gamma"]);
+  assert.equal(run(dir, "list", "--sort", "salary").error.code, "INVALID_ARGUMENT");
+});
+
+test("older entries get their new dates from dateApplied", () => {
+  const app = normalizeApplication({ id: 1, dateApplied: "2026-01-02", companyName: "Acme", status: "Ghosted" });
+  assert.equal(app.dateAdded, "2026-01-02");
+  assert.equal(app.statusDate, "2026-01-02");
+  assert.equal(app.datePosted, "");
+  assert.equal(app.deadline, "");
+});
+
+test("a status change in the app's save keeps a date set by hand", () => {
+  const before = { status: "Saved", dateApplied: "2026-01-02", statusDate: "2026-01-02" };
+  const moved = withDateChanges(before, { ...before, status: "Applied" }, "2026-02-01");
+  assert.equal(moved.dateApplied, "2026-02-01");
+  assert.equal(moved.statusDate, "2026-02-01");
+  const byHand = withDateChanges(before, { ...before, status: "Applied", dateApplied: "2026-01-20" }, "2026-02-01");
+  assert.equal(byHand.dateApplied, "2026-01-20");
+  const same = { ...before, notes: "x" };
+  assert.equal(withDateChanges(before, same, "2026-02-01"), same);
 });
 
 test("CLI treats the same job link as a duplicate even with a different title", () => {

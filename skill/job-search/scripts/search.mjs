@@ -336,6 +336,10 @@ const commands = {
       const alsoOn = job.alsoFoundOn?.length ? ` Also listed on ${job.alsoFoundOn.join(", ")}.` : "";
       return {
         dateApplied: today,
+        dateAdded: today,
+        // The tracker keeps only a real YYYY-MM-DD date and drops anything else.
+        datePosted: job.postedAt ?? "",
+        deadline: job.deadline ?? "",
         companyName: job.company.trim(),
         jobTitle: job.title.trim(),
         location,

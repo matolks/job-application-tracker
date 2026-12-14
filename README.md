@@ -124,6 +124,8 @@ Used the app before version 1.2? Your old data moves over automatically the firs
 
 Version 1.3 adds interviews, notes, a source and a contact to each application. Your existing data loads as it is. Once it's saved by 1.3, update every copy of the skill too (copy the folder again), since older copies would drop the new details. From 1.3 on, the app and the skill won't save over a file written by a newer version.
 
+Each job also keeps the date it was posted, a deadline to apply, the day it was added and the day its status last changed. Older entries load fine and get these filled in from the date they already have. Copy the skill folders again after updating, since older copies drop the new dates when they save.
+
 ## Troubleshooting
 
 | Message or problem | What to do |

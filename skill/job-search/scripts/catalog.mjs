@@ -435,3 +435,20 @@ export function normalizeLinkedIn(raw) {
   if (/^[\w-]{2,100}$/.test(value)) return `https://www.linkedin.com/in/${value}`;
   return value;
 }
+
+// Dates kept on each job, besides interview dates:
+//   dateAdded   when it went into the tracker
+//   datePosted  when the company posted it, if known
+//   dateApplied when you applied (for an older Saved job, the day it was added)
+//   deadline    the last day to apply, if the posting gives one
+//   statusDate  when its status last changed
+// Call this when a job's status changes: statusDate moves to today, and a
+// Saved job moving on (you applied) gets today as dateApplied, unless the
+// same change set dateApplied (pass dateAppliedSet when it set the same day).
+export function withDateChanges(before, after, today, { dateAppliedSet = false } = {}) {
+  if (!before || before.status === after.status) return after;
+  const next = { ...after, statusDate: today };
+  const keepApplied = dateAppliedSet || after.dateApplied !== before.dateApplied;
+  if (before.status === "Saved" && !keepApplied) next.dateApplied = today;
+  return next;
+}

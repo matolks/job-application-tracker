@@ -25,7 +25,17 @@ export type Interview = {
 
 export type JobApplication = {
   id: number;
+  // YYYY-MM-DD. For a Saved job that was never applied to, the day it was
+  // added. The other dates are "" when not known; older data may lack them.
   dateApplied: string;
+  // The day it went into the tracker.
+  dateAdded?: string;
+  // When the company posted the job.
+  datePosted?: string;
+  // The last day to apply.
+  deadline?: string;
+  // The day the status last changed.
+  statusDate?: string;
   companyName: string;
   jobTitle: string;
   location: string;

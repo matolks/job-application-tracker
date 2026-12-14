@@ -22,6 +22,7 @@ import {
   normalizeLocation,
   normalizeRelationship,
   normalizeSource,
+  withDateChanges,
 } from "./catalog.mjs";
 import {
   appendDatedNote,
@@ -36,13 +37,15 @@ const HELP = `Usage: node tracker.mjs <command> [options]
 
 Commands
   list      [--status S] [--source SRC] [--search TEXT] [--since YYYY-MM-DD] [--limit N]
+            [--sort applied|posted|added|deadline|updated]
   get       <id>
   add       --company C --title T [--location L] [--link URL] [--website DOMAIN]
-            [--status S] [--date YYYY-MM-DD] [--cover-letter] [--reference]
+            [--status S] [--date YYYY-MM-DD] [--posted YYYY-MM-DD] [--deadline YYYY-MM-DD]
+            [--cover-letter] [--reference]
             [--source SRC] [--notes TEXT] [--contact-name N] [--contact-title T]
             [--contact-email E] [--allow-duplicate]
   update    <id> [any add option] [--append-note TEXT]
-            (--cover-letter true|false; pass "" to clear a text field)
+            (--cover-letter true|false; pass "" to clear a text field, --posted or --deadline)
   interview add <id> [--date YYYY-MM-DD] [--interviewer "Name, Title"] [--notes TEXT]
             [--thank-you-sent [YYYY-MM-DD]] [--keep-status] [--allow-duplicate]
   interview update <id> <interview-id> [--date D] [--interviewer I] [--notes TEXT]
@@ -90,6 +93,9 @@ const OPTIONS = {
   link: { type: "string" },
   website: { type: "string" },
   date: { type: "string" },
+  posted: { type: "string" },
+  deadline: { type: "string" },
+  sort: { type: "string" },
   "cover-letter": { type: "string" },
   reference: { type: "string" },
   source: { type: "string" },
@@ -245,6 +251,15 @@ function parseDate(value, name = "date") {
   if (!isIsoDate(value)) fail("INVALID_DATE", `--${name} must be a real date in YYYY-MM-DD form.`);
   return value;
 }
+
+// What list --sort can order by, newest first (deadline: soonest first).
+const SORT_FIELDS = {
+  applied: "dateApplied",
+  posted: "datePosted",
+  added: "dateAdded",
+  deadline: "deadline",
+  updated: "statusDate",
+};
 
 function parsePositiveInt(value, name) {
   if (value === undefined) return undefined;
@@ -556,7 +571,15 @@ const commands = {
         ),
       );
     }
-    apps = [...apps].sort((a, b) => b.dateApplied.localeCompare(a.dateApplied) || b.id - a.id);
+    const sortKey = values.sort ?? "applied";
+    const field = SORT_FIELDS[sortKey];
+    if (!field) fail("INVALID_ARGUMENT", `--sort must be one of ${Object.keys(SORT_FIELDS).join(", ")}.`);
+    // Jobs without that date go last.
+    apps = [...apps].sort((a, b) => {
+      if (!a[field] || !b[field]) return (a[field] ? -1 : 0) + (b[field] ? 1 : 0) || b.id - a.id;
+      const order = field === "deadline" ? a[field].localeCompare(b[field]) : b[field].localeCompare(a[field]);
+      return order || b.id - a.id;
+    });
     const total = apps.length;
     if (limit) apps = apps.slice(0, limit);
     return { ok: true, total, count: apps.length, applications: apps };
@@ -580,6 +603,9 @@ const commands = {
     const location = parseLocation(values.location ?? "");
     const entry = {
       dateApplied: parseDate(values.date) ?? todayIsoDate(),
+      dateAdded: todayIsoDate(),
+      datePosted: parseOptionalDate(values.posted, "posted") ?? "",
+      deadline: parseOptionalDate(values.deadline, "deadline") ?? "",
       companyName: company,
       jobTitle: title,
       location: location.location,
@@ -596,7 +622,7 @@ const commands = {
       interviews: [],
     };
     let added;
-    store.update((apps) => {
+    const saved = store.update((apps) => {
       const newLinkKey = linkKey(entry.link);
       const sameLink = newLinkKey ? apps.find((a) => linkKey(a.link) === newLinkKey) : undefined;
       const sameJob = apps.find(
@@ -615,7 +641,8 @@ const commands = {
       added = { id: nextApplicationId(apps), ...entry };
       return [added, ...apps];
     });
-    return { ok: true, application: added, ...locationNote(location) };
+    const application = saved.applications.find((a) => a.id === added.id) ?? added;
+    return { ok: true, application, ...locationNote(location) };
   },
 
   update(store, values, positionals) {
@@ -629,6 +656,8 @@ const commands = {
     if (values.website !== undefined) changes.website = parseWebsite(values.website);
     if (values.status !== undefined) changes.status = parseStatus(values.status);
     if (values.date !== undefined) changes.dateApplied = parseDate(values.date);
+    if (values.posted !== undefined) changes.datePosted = parseOptionalDate(values.posted, "posted");
+    if (values.deadline !== undefined) changes.deadline = parseOptionalDate(values.deadline, "deadline");
     if (values["cover-letter"] !== undefined) changes.coverLetter = parseBool(values["cover-letter"], "cover-letter");
     if (values.reference !== undefined) changes.reference = parseBool(values.reference, "reference");
     if (values.source !== undefined) changes.source = normalizeSource(values.source);
@@ -647,17 +676,21 @@ const commands = {
     if (changes.jobTitle === "") fail("INVALID_ARGUMENT", "--title cannot be empty.");
     let before;
     let after;
-    store.update((apps) =>
+    const saved = store.update((apps) =>
       apps.map((a) => {
         if (a.id !== id) return a;
         before = a;
         after = { ...a, ...changes, contact: { ...a.contact, ...contact } };
         if (appendText !== undefined) after.notes = appendNote(after.notes, appendText);
+        // A status change dates itself; --date wins over the automatic applied date.
+        after = withDateChanges(a, after, todayIsoDate(), { dateAppliedSet: values.date !== undefined });
         return after;
       }),
     );
     if (!after) fail("NOT_FOUND", `No application with id ${id}.`);
-    return { ok: true, before, application: after, ...locationNote(location) };
+    // The saved copy, with today's date filled in if the status changed.
+    const application = saved.applications.find((a) => a.id === id) ?? after;
+    return { ok: true, before, application, ...locationNote(location) };
   },
 
   delete(store, values, positionals) {
@@ -713,6 +746,7 @@ const commands = {
           const previousStatus = app.status;
           if (!values["keep-status"] && ["Saved", "Applied", "Ghosted"].includes(app.status)) {
             app.status = "Interviewing";
+            Object.assign(app, withDateChanges({ ...app, status: previousStatus }, app, todayIsoDate()));
           }
           result = {
             interview,
@@ -854,7 +888,7 @@ const commands = {
     store.update((apps) =>
       apps.map((a) => {
         if (!isStale(a)) return a;
-        const next = { ...a, status: "Ghosted" };
+        const next = withDateChanges(a, { ...a, status: "Ghosted" }, todayIsoDate());
         moved.push(next);
         return next;
       }),
