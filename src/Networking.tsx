@@ -1,9 +1,29 @@
 // The Networking screen: the people in your job search, like a referral at a
 // company you applied to or a recruiter you've talked to. They're saved in
 // contacts.json, which the tracker skill also reads and writes.
+//
+// People show as cards. Clicking one opens their profile on the right, with
+// all their details, the applications they're linked to and the
+// conversations you logged.
 
-import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, Mail, MessageSquarePlus, Pencil, StickyNote, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  ArrowUpDown,
+  Briefcase,
+  CalendarClock,
+  Check,
+  Clock,
+  Copy,
+  ExternalLink,
+  Mail,
+  MessageSquarePlus,
+  Pencil,
+  Phone,
+  Trash2,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 import { RELATIONSHIPS, normalizeLinkedIn, normalizeRelationship } from "../core/catalog.js";
 import { Combobox } from "./Combobox";
 import { emptyPerson, isFollowUpDue, logConversation, nextPersonId } from "./contacts";
@@ -13,6 +33,13 @@ import type { JobApplication, Person } from "./types";
 const ALL = "";
 const DUE = "__due";
 
+type SortKey = "name" | "recent" | "followUp";
+const SORTS: { id: SortKey; label: string }[] = [
+  { id: "name", label: "Name" },
+  { id: "recent", label: "Last talked" },
+  { id: "followUp", label: "Follow-up date" },
+];
+
 type NetworkingProps = {
   people: Person[];
   applications: JobApplication[];
@@ -20,6 +47,7 @@ type NetworkingProps = {
   searchTerm: string;
   today: string;
   isAddOpen: boolean;
+  onOpenAdd: () => void;
   onCloseAdd: () => void;
 };
 
@@ -37,6 +65,146 @@ function matches(person: Person, query: string): boolean {
   );
 }
 
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+}
+
+// "today", "yesterday", "5 days ago", or a short date further back.
+function relativeDay(date: string, today: string): string {
+  const days = daysBetween(date, today);
+  if (days === 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days > 1 && days < 14) return `${days} days ago`;
+  return shortDate(date);
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  const letters = parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2);
+  return letters.toUpperCase();
+}
+
+const AVATAR_TONES = ["applied", "interviewing", "accepted", "saved", "rejected", "accent"];
+
+function avatarTone(name: string): string {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_TONES[hash % AVATAR_TONES.length];
+}
+
+function Avatar({ name, large = false }: { name: string; large?: boolean }) {
+  return (
+    <span className={`person-avatar tone-${avatarTone(name)}${large ? " person-avatar--large" : ""}`} aria-hidden>
+      {initials(name)}
+    </span>
+  );
+}
+
+// Lucide has no brand icons, so LinkedIn's mark is drawn here.
+function LinkedInIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9.75h4v11H3v-11Zm6.5 0h3.8v1.5h.05c.53-1 1.83-1.8 3.4-1.8 3.6 0 4.25 2.2 4.25 5.1v6.2h-4v-5.5c0-1.3-.03-3-1.85-3s-2.1 1.4-2.1 2.9v5.6h-4v-11Z" />
+    </svg>
+  );
+}
+
+function hasLinkedInLink(person: Person): boolean {
+  return /^https?:\/\//.test(person.linkedin);
+}
+
+// A round button that copies something and shows a check for a moment.
+function CopyButton({ text, label, children }: { text: string; label: string; children: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1400);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      className={`reach-button${copied ? " reach-button--done" : ""}`}
+      title={copied ? "Copied" : `Copy ${text}`}
+      aria-label={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {});
+      }}
+    >
+      {copied ? <Check size={15} strokeWidth={2.6} /> : children}
+    </button>
+  );
+}
+
+function LinkedInButton({ person }: { person: Person }) {
+  return (
+    <button
+      type="button"
+      className="reach-button reach-button--linkedin"
+      title="Open LinkedIn profile"
+      aria-label={`Open ${person.name}'s LinkedIn`}
+      onClick={(e) => {
+        e.stopPropagation();
+        window.appStorage.openExternal(person.linkedin);
+      }}
+    >
+      <LinkedInIcon size={15} />
+    </button>
+  );
+}
+
+function ReachButtons({ person }: { person: Person }) {
+  if (!person.email && !person.phone && !hasLinkedInLink(person)) return null;
+  return (
+    <div className="reach-buttons">
+      {person.email && (
+        <CopyButton text={person.email} label={`Copy ${person.name}'s email`}>
+          <Mail size={15} strokeWidth={2.2} />
+        </CopyButton>
+      )}
+      {person.phone && (
+        <CopyButton text={person.phone} label={`Copy ${person.name}'s phone number`}>
+          <Phone size={15} strokeWidth={2.2} />
+        </CopyButton>
+      )}
+      {hasLinkedInLink(person) && <LinkedInButton person={person} />}
+    </div>
+  );
+}
+
+function FollowUpChip({ person, today }: { person: Person; today: string }) {
+  if (!person.nextFollowUp) return null;
+  const due = isFollowUpDue(person, today);
+  const label =
+    person.nextFollowUp === today
+      ? "Follow up today"
+      : due
+        ? `Follow-up due ${shortDate(person.nextFollowUp)}`
+        : `Follow up ${shortDate(person.nextFollowUp)}`;
+  return (
+    <span className={`followup-chip${due ? " followup-chip--due" : ""}`}>
+      <CalendarClock size={12} strokeWidth={2.4} aria-hidden />
+      {label}
+    </span>
+  );
+}
+
+// Lines like "2026-12-14: Coffee chat" become conversation entries, newest
+// first. Anything else stays as plain notes.
+function splitNotes(notes: string): { conversations: { date: string; text: string }[]; other: string } {
+  const conversations: { date: string; text: string }[] = [];
+  const other: string[] = [];
+  for (const line of notes.split("\n")) {
+    const match = /^(\d{4}-\d{2}-\d{2}): (.+)$/.exec(line.trim());
+    if (match) conversations.push({ date: match[1], text: match[2] });
+    else if (line.trim()) other.push(line);
+  }
+  conversations.sort((a, b) => b.date.localeCompare(a.date));
+  return { conversations, other: other.join("\n") };
+}
+
 export function Networking({
   people,
   applications,
@@ -44,32 +212,46 @@ export function Networking({
   searchTerm,
   today,
   isAddOpen,
+  onOpenAdd,
   onCloseAdd,
 }: NetworkingProps) {
   const [filter, setFilter] = useState(ALL);
+  const [sort, setSort] = useState<SortKey>("name");
   const [editing, setEditing] = useState<Person | null>(null);
   const [loggingId, setLoggingId] = useState<number | null>(null);
+  const [profileId, setProfileId] = useState<number | null>(null);
 
   const dueCount = people.filter((p) => isFollowUpDue(p, today)).length;
-  const relationshipsInUse = useMemo(
-    () => [...new Set(people.map((p) => p.relationship).filter(Boolean))].sort(),
-    [people],
-  );
+  const relationships = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of people) if (p.relationship) counts.set(p.relationship, (counts.get(p.relationship) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [people]);
+
+  // A relationship filter that no longer matches anyone falls back to Everyone.
+  const activeFilter = filter === DUE || relationships.some(([r]) => r === filter) ? filter : ALL;
 
   const visible = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
-    return people
-      .filter((p) => (filter === DUE ? isFollowUpDue(p, today) : !filter || p.relationship === filter))
-      .filter((p) => !query || matches(p, query))
-      .sort((a, b) =>
-        filter === DUE
-          ? a.nextFollowUp.localeCompare(b.nextFollowUp)
-          : a.name.localeCompare(b.name) || a.id - b.id,
-      );
-  }, [people, filter, searchTerm, today]);
+    const list = people
+      .filter((p) => (activeFilter === DUE ? isFollowUpDue(p, today) : !activeFilter || p.relationship === activeFilter))
+      .filter((p) => !query || matches(p, query));
+    const byName = (a: Person, b: Person) => a.name.localeCompare(b.name) || a.id - b.id;
+    if (sort === "recent") {
+      return list.sort((a, b) => b.lastContacted.localeCompare(a.lastContacted) || byName(a, b));
+    }
+    if (sort === "followUp" || activeFilter === DUE) {
+      return list.sort((a, b) => (a.nextFollowUp || "9999").localeCompare(b.nextFollowUp || "9999") || byName(a, b));
+    }
+    return list.sort(byName);
+  }, [people, activeFilter, sort, searchTerm, today]);
 
   const appsById = useMemo(() => new Map(applications.map((a) => [a.id, a])), [applications]);
+  const linkedApps = (person: Person) =>
+    person.applicationIds.map((id) => appsById.get(id)).filter((a): a is JobApplication => Boolean(a));
   const formPerson = isAddOpen ? emptyPerson() : editing;
+  const profile = people.find((p) => p.id === profileId) ?? null;
+  const logging = people.find((p) => p.id === loggingId) ?? null;
 
   function savePerson(person: Person) {
     if (person.id) {
@@ -84,134 +266,123 @@ export function Networking({
   function deletePerson(person: Person) {
     if (!window.confirm(`Remove ${person.name} from your contacts?`)) return;
     onSave(people.filter((p) => p.id !== person.id));
+    setProfileId(null);
   }
 
-  const logging = people.find((p) => p.id === loggingId) ?? null;
-
   return (
-    <section>
-      <div className="table-toolbar">
-        <label className="location-filter">
-          <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Show some contacts">
-            <option value={ALL}>Everyone ({people.length})</option>
-            <option value={DUE}>Follow-up due ({dueCount})</option>
-            {relationshipsInUse.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
+    <section className="networking">
+      {people.length > 0 && (
+        <div className="networking-toolbar">
+          <div className="filter-chips" role="tablist" aria-label="Show some contacts">
+            <FilterChip active={activeFilter === ALL} onClick={() => setFilter(ALL)} label="Everyone" count={people.length} />
+            <FilterChip
+              active={activeFilter === DUE}
+              onClick={() => setFilter(DUE)}
+              label="Follow-up due"
+              count={dueCount}
+              due={dueCount > 0}
+            />
+            {relationships.length > 0 && <span className="filter-divider" aria-hidden />}
+            {relationships.map(([r, count]) => (
+              <FilterChip key={r} active={activeFilter === r} onClick={() => setFilter(r)} label={r} count={count} />
             ))}
-          </select>
-        </label>
-      </div>
-      <div className="table-header contacts-grid">
-        <span>Name</span>
-        <span>Company</span>
-        <span>Relationship</span>
-        <span>Reach</span>
-        <span>Last talked</span>
-        <span>Follow up</span>
-        <span>Actions</span>
-      </div>
-      <div className="table-body">
-        {visible.length === 0 ? (
-          <div className="empty-state">
-            {people.length === 0
-              ? "No contacts yet. Add the people who can help, like a referral or a recruiter."
-              : `No contacts${searchTerm ? ` matching "${searchTerm}"` : " here"}.`}
           </div>
-        ) : (
-          <div className="location-group-panel contacts-panel">
-            {visible.map((person) => {
-              const linked = person.applicationIds.map((id) => appsById.get(id)).filter(Boolean) as JobApplication[];
-              return (
-                <article className="application-row contacts-grid" key={person.id}>
-                  <span className="person-cell" title={person.name}>
-                    <span className="company-name">{person.name}</span>
-                    {person.title && <span className="row-subtext">{person.title}</span>}
-                  </span>
-                  <span className="person-cell" title={linked.map(applicationLabel).join("\n") || undefined}>
-                    {person.company || <span className="muted">—</span>}
-                    {linked.length > 0 && (
-                      <span className="row-subtext">
-                        {linked.length === 1 ? linked[0].status : `${linked.length} applications`}
-                      </span>
-                    )}
-                  </span>
-                  <span className="source-text">{person.relationship || <span className="muted">—</span>}</span>
-                  <span className="reach-cell">
-                    {person.email && (
-                      <button
-                        className="job-link"
-                        title={`Copy ${person.email}`}
-                        aria-label={`Copy ${person.name}'s email`}
-                        onClick={() => navigator.clipboard?.writeText(person.email)}
-                      >
-                        <Mail size={12} aria-hidden /> Email
-                      </button>
-                    )}
-                    {person.linkedin && /^https?:\/\//.test(person.linkedin) && (
-                      <button
-                        className="job-link"
-                        title={person.linkedin}
-                        aria-label={`Open ${person.name}'s LinkedIn`}
-                        onClick={() => window.appStorage.openExternal(person.linkedin)}
-                      >
-                        LinkedIn <ExternalLink size={11} aria-hidden />
-                      </button>
-                    )}
-                    {!person.email && !person.linkedin && (
-                      <span className="muted" title={person.phone || undefined}>
-                        {person.phone || "—"}
-                      </span>
-                    )}
-                  </span>
-                  <span className="date-text">
-                    {person.lastContacted ? shortDate(person.lastContacted) : <span className="muted">—</span>}
-                    {person.notes && (
-                      <span className="note-indicator" title={person.notes} aria-label="Has notes">
-                        <StickyNote size={13} strokeWidth={2.2} />
-                      </span>
-                    )}
-                  </span>
-                  <span>
-                    {!person.nextFollowUp ? (
-                      <span className="muted">—</span>
-                    ) : isFollowUpDue(person, today) ? (
-                      <span className="owed-chip" title={`Follow up by ${person.nextFollowUp}`}>
-                        {person.nextFollowUp === today ? "Today" : `Due ${shortDate(person.nextFollowUp)}`}
-                      </span>
-                    ) : (
-                      <span className="date-text">{shortDate(person.nextFollowUp)}</span>
-                    )}
-                  </span>
-                  <div className="row-actions">
-                    <button onClick={() => setLoggingId(person.id)} title="Log a conversation">
-                      <MessageSquarePlus size={13} /> Log
-                    </button>
-                    <button className="icon-action" onClick={() => setEditing(person)} aria-label={`Edit ${person.name}`}>
-                      <Pencil size={13} />
-                    </button>
-                    <button
-                      className="icon-action"
-                      onClick={() => deletePerson(person)}
-                      aria-label={`Remove ${person.name}`}
-                    >
-                      <Trash2 size={13} />
-                    </button>
+          <label className="sort-select" title="Sort contacts">
+            <ArrowUpDown size={14} strokeWidth={2.4} aria-hidden />
+            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort contacts">
+              {SORTS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {people.length === 0 ? (
+        <div className="networking-empty">
+          <span className="networking-empty-icon">
+            <Users size={26} strokeWidth={2} />
+          </span>
+          <h2>No contacts yet</h2>
+          <p>Keep the people who can help in one place, like a referral, a recruiter or an alum at a company you like.</p>
+          <button className="primary-button" onClick={onOpenAdd}>
+            <UserPlus size={16} strokeWidth={2.4} aria-hidden /> Add a contact
+          </button>
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="empty-state">No contacts{searchTerm.trim() ? ` matching "${searchTerm.trim()}"` : " here"}.</div>
+      ) : (
+        <div className="person-grid">
+          {visible.map((person, index) => {
+            const linked = linkedApps(person);
+            const role = [person.title, person.company].filter(Boolean).join(" at ");
+            return (
+              <article
+                className="person-card"
+                key={person.id}
+                style={{ animationDelay: `${Math.min(index, 12) * 25}ms` }}
+                role="button"
+                tabIndex={0}
+                aria-label={`Open ${person.name}'s profile`}
+                onClick={() => setProfileId(person.id)}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    setProfileId(person.id);
+                  }
+                }}
+              >
+                <div className="person-card-top">
+                  <Avatar name={person.name} />
+                  <div className="person-card-id">
+                    <h3 title={person.name}>{person.name}</h3>
+                    <p title={role || undefined}>{role || <span className="faint">No company yet</span>}</p>
                   </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                </div>
+                <div className="person-tags">
+                  {person.relationship && <span className="relationship-pill">{person.relationship}</span>}
+                  <FollowUpChip person={person} today={today} />
+                </div>
+                <div className="person-card-foot">
+                  <span className="person-card-meta" title={person.lastContacted ? `Last talked ${person.lastContacted}` : undefined}>
+                    <Clock size={13} strokeWidth={2.3} aria-hidden />
+                    {person.lastContacted ? `Talked ${relativeDay(person.lastContacted, today)}` : "No talks yet"}
+                    {linked.length > 0 && (
+                      <span className="person-card-apps" title={linked.map(applicationLabel).join("\n")}>
+                        <Briefcase size={13} strokeWidth={2.3} aria-hidden />
+                        {linked.length}
+                      </span>
+                    )}
+                  </span>
+                  <ReachButtons person={person} />
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {profile && (
+        <Profile
+          person={profile}
+          applications={linkedApps(profile)}
+          today={today}
+          covered={Boolean(formPerson || logging)}
+          onClose={() => setProfileId(null)}
+          onEdit={() => setEditing(profile)}
+          onLog={() => setLoggingId(profile.id)}
+          onDelete={() => deletePerson(profile)}
+        />
+      )}
 
       {formPerson && (
         <PersonForm
           key={formPerson.id || "new"}
           initial={formPerson}
           applications={applications}
-          relationshipOptions={[...new Set([...RELATIONSHIPS, ...relationshipsInUse])]}
+          relationshipOptions={[...new Set([...RELATIONSHIPS, ...relationships.map(([r]) => r)])]}
           onCancel={() => {
             setEditing(null);
             onCloseAdd();
@@ -235,6 +406,197 @@ export function Networking({
   );
 }
 
+function FilterChip({
+  active,
+  onClick,
+  label,
+  count,
+  due = false,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  count: number;
+  due?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      className={`filter-chip${active ? " active" : ""}${due ? " filter-chip--due" : ""}`}
+      onClick={onClick}
+    >
+      {label}
+      <span className="filter-chip-count">{count}</span>
+    </button>
+  );
+}
+
+function DetailRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <div className="detail-row">
+      <span className="detail-icon" aria-hidden>
+        {icon}
+      </span>
+      <div className="detail-text">
+        <span className="detail-label">{label}</span>
+        <span className="detail-value">{children}</span>
+      </div>
+    </div>
+  );
+}
+
+type ProfileProps = {
+  person: Person;
+  applications: JobApplication[];
+  today: string;
+  // True while a form is open on top, so Escape closes only that form.
+  covered: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  onLog: () => void;
+  onDelete: () => void;
+};
+
+function Profile({ person, applications, today, covered, onClose, onEdit, onLog, onDelete }: ProfileProps) {
+  useEscape(onClose, !covered);
+  const role = [person.title, person.company].filter(Boolean).join(" at ");
+  const { conversations, other } = splitNotes(person.notes);
+
+  return (
+    <div className="profile-backdrop" onMouseDown={onClose}>
+      <aside
+        className="profile-panel"
+        onMouseDown={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-name"
+      >
+        <div className="profile-head">
+          <button className="icon-button icon-button--plain profile-close" onClick={onClose} aria-label="Close" title="Close">
+            <X size={18} strokeWidth={2.4} />
+          </button>
+          <Avatar name={person.name} large />
+          <h2 id="profile-name">{person.name}</h2>
+          {role && <p className="profile-role">{role}</p>}
+          <div className="person-tags profile-tags">
+            {person.relationship && <span className="relationship-pill">{person.relationship}</span>}
+            <FollowUpChip person={person} today={today} />
+          </div>
+          <div className="profile-actions">
+            <button className="primary-button" onClick={onLog}>
+              <MessageSquarePlus size={16} strokeWidth={2.3} aria-hidden /> Log conversation
+            </button>
+            <button className="secondary-button" onClick={onEdit}>
+              <Pencil size={15} strokeWidth={2.3} aria-hidden /> Edit
+            </button>
+            <button className="secondary-button profile-delete" onClick={onDelete} aria-label={`Remove ${person.name}`} title="Remove">
+              <Trash2 size={15} strokeWidth={2.3} />
+            </button>
+          </div>
+        </div>
+
+        <div className="profile-body">
+          <section className="profile-section">
+            <h3>Contact</h3>
+            {!person.email && !person.phone && !person.linkedin && <p className="faint">No contact details yet.</p>}
+            {person.email && (
+              <DetailRow icon={<Mail size={16} />} label="Email">
+                <span className="detail-copy">
+                  <span className="detail-copy-text">{person.email}</span>
+                  <CopyButton text={person.email} label="Copy email">
+                    <Copy size={14} />
+                  </CopyButton>
+                </span>
+              </DetailRow>
+            )}
+            {person.phone && (
+              <DetailRow icon={<Phone size={16} />} label="Phone">
+                <span className="detail-copy">
+                  <span className="detail-copy-text">{person.phone}</span>
+                  <CopyButton text={person.phone} label="Copy phone number">
+                    <Copy size={14} />
+                  </CopyButton>
+                </span>
+              </DetailRow>
+            )}
+            {person.linkedin && (
+              <DetailRow icon={<LinkedInIcon size={16} />} label="LinkedIn">
+                {hasLinkedInLink(person) ? (
+                  <button className="detail-link" onClick={() => window.appStorage.openExternal(person.linkedin)}>
+                    {person.linkedin.replace(/^https?:\/\/(www\.)?/, "")}
+                    <ExternalLink size={12} aria-hidden />
+                  </button>
+                ) : (
+                  person.linkedin
+                )}
+              </DetailRow>
+            )}
+          </section>
+
+          <section className="profile-section">
+            <h3>Details</h3>
+            <DetailRow icon={<Clock size={16} />} label="Last talked">
+              {person.lastContacted
+                ? `${shortDate(person.lastContacted)} (${relativeDay(person.lastContacted, today)})`
+                : "Not yet"}
+            </DetailRow>
+            <DetailRow icon={<CalendarClock size={16} />} label="Follow up by">
+              {person.nextFollowUp ? shortDate(person.nextFollowUp) : "No date set"}
+            </DetailRow>
+            {person.howMet && (
+              <DetailRow icon={<Users size={16} />} label="How you met">
+                {person.howMet}
+              </DetailRow>
+            )}
+          </section>
+
+          {applications.length > 0 && (
+            <section className="profile-section">
+              <h3>Applications</h3>
+              <ul className="profile-apps">
+                {applications.map((app) => (
+                  <li key={app.id}>
+                    <span className="profile-app-name">
+                      <strong>{app.companyName}</strong>
+                      {app.jobTitle && <span>{app.jobTitle}</span>}
+                    </span>
+                    <span className={`status-pill ${app.status.toLowerCase()}`}>{app.status}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section className="profile-section">
+            <h3>Conversations</h3>
+            {conversations.length === 0 ? (
+              <p className="faint">Nothing logged yet.</p>
+            ) : (
+              <ol className="timeline">
+                {conversations.map((entry, i) => (
+                  <li key={`${entry.date}-${i}`}>
+                    <span className="timeline-date">{shortDate(entry.date)}</span>
+                    <span className="timeline-text">{entry.text}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          {other && (
+            <section className="profile-section">
+              <h3>Notes</h3>
+              <p className="profile-notes">{other}</p>
+            </section>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
 type PersonFormProps = {
   initial: Person;
   applications: JobApplication[];
@@ -243,14 +605,15 @@ type PersonFormProps = {
   onSave: (person: Person) => void;
 };
 
-function useEscape(onCancel: () => void) {
+function useEscape(onCancel: () => void, enabled = true) {
   useEffect(() => {
+    if (!enabled) return;
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") onCancel();
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onCancel]);
+  }, [onCancel, enabled]);
 }
 
 function PersonForm({ initial, applications, relationshipOptions, onCancel, onSave }: PersonFormProps) {

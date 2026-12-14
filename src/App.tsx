@@ -575,16 +575,23 @@ function App() {
     <main className="app-shell">
       <header className="top-bar">
         {view === "networking" ? (
-          <nav className="status-slider" aria-label="Views">
-            <button className="status-tab" onClick={() => setView("applications")}>
-              <ArrowLeft size={15} strokeWidth={2.4} aria-hidden />
-              Applications
+          <div className="view-heading">
+            <button
+              className="icon-button"
+              onClick={() => setView("applications")}
+              aria-label="Back to applications"
+              title="Back to applications"
+            >
+              <ArrowLeft size={20} strokeWidth={2.2} />
             </button>
-            <button className="status-tab active" aria-pressed="true">
-              Networking
-              <span className="count-badge">{people.length}</span>
-            </button>
-          </nav>
+            <div className="view-heading-text">
+              <h1>Networking</h1>
+              <p>
+                {people.length} {people.length === 1 ? "person" : "people"}
+                {followUpsDue > 0 && ` · ${followUpsDue} follow-up${followUpsDue === 1 ? "" : "s"} due`}
+              </p>
+            </div>
+          </div>
         ) : (
         <nav className="status-slider" aria-label="Application status filter">
           {STATUSES.map((status) => (
@@ -666,10 +673,11 @@ function App() {
           searchTerm={searchTerm}
           today={today}
           isAddOpen={isAddContactOpen}
+          onOpenAdd={() => setIsAddContactOpen(true)}
           onCloseAdd={() => setIsAddContactOpen(false)}
         />
       ) : (
-      <section>
+      <section className="view-enter">
         {locationsInTab.length > 1 && (
           <div className="table-toolbar">
             <label className="location-filter">
