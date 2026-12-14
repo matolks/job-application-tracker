@@ -123,7 +123,7 @@ These are rules of thumb, not a verdict on the user. If the user says a dropped 
 
 Show the kept jobs grouped as **Fit**, **Stretch** and **Reach**, one line each: the number `n`, company, title, location and the summary. For stretch and reach jobs, quote what the posting asks for (`experience.quote`). After the list, say how many were dropped and why in a few words, and how many were already in the tracker.
 
-Save only after the user picks: `save --in scored.json --pick 2,5,7`. If they asked to save everything up front ("find jobs and add them"), use `--all`. Jobs are saved with status **Saved**, the date posted and any deadline, the canonical link, the location in the tracker's standard form, the source, and a dated note with the summary and the posting's experience line. Anything already tracked is skipped and listed under `skipped`.
+Save only after the user picks: `save --in scored.json --pick 2,5,7`. If they asked to save everything up front ("find jobs and add them"), use `--all`. Jobs are saved with status **Saved**, the date posted and any deadline, the canonical link, the location in the tracker's standard form, the source, and a dated note with the summary and the posting's experience line. Anything already tracked is skipped and listed under `skipped`, including jobs the user marked **Not interested**; never add those again.
 
 Finish with one line, for example: "Saved 5 jobs to your tracker (2 stretch). 1 was already there." When the user later applies to one, the job-application-tracker skill updates it with `update <id> --status Applied`, which sets the applied date to today.
 

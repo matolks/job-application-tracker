@@ -20,13 +20,14 @@ node scripts/tracker.mjs <command> [options]
 | Task | Command |
 |---|---|
 | Log an application | `add --company "Stripe" --title "Backend Engineer" --location "Remote" --link "https://..." [--website stripe.com] [--status Applied] [--date YYYY-MM-DD] [--posted YYYY-MM-DD] [--deadline YYYY-MM-DD] [--cover-letter] [--reference] [--source LinkedIn] [--contact-name "Jo Park" --contact-title Recruiter --contact-email jo@stripe.com] [--notes "..."]` |
-| Find applications | `list [--status Applied] [--source LinkedIn] [--search "stripe"] [--since 2026-11-01] [--sort posted] [--limit 20]` |
+| Find applications | `list [--status Applied] [--source LinkedIn] [--search "stripe"] [--since 2026-11-01] [--sort posted] [--limit 20] [--all]` |
 | Show one | `get <id>` |
 | Change status or fields | `update <id> --status Rejected` (any `add` field works; `--cover-letter false` clears a flag; `--notes ""` clears a text field) |
 | Add a dated line to the notes | `update <id> --append-note "Recruiter said the team is hiring two"` |
 | Log an interview | `interview add <id> --date YYYY-MM-DD --interviewer "Sam Lee, Engineering Manager" [--notes "Phone screen"] [--thank-you-sent [YYYY-MM-DD]]` |
 | Change or remove an interview | `interview update <id> <interview-id> --thank-you-sent` (today) or `--date ...`, `interview delete <id> <interview-id>` |
 | Thank-yous still owed | `thank-yous` |
+| Not interested | `not-interested <id> [--reason "Too senior"]`, and `bring-back <id>` to undo |
 | Remove | `delete <id>` |
 | Job titles to reuse | `titles [--search "engineer"]` |
 | Standard spelling of a place | `locations --search "sf"` |
@@ -45,7 +46,9 @@ node scripts/tracker.mjs <command> [options]
 | Remove a person | `contact delete <contact-id>` |
 | Restore contacts | `contact restore --latest` |
 
-Statuses are `Saved`, `Applied`, `Interviewing`, `Accepted`, `Rejected` and `Ghosted` (case-insensitive). `add` defaults to `Applied` and today's date. Use `Saved` for jobs the user is interested in but has not applied to yet.
+Statuses are `Saved`, `Applied`, `Interviewing`, `Accepted`, `Rejected`, `Ghosted` and `Not interested` (case-insensitive; `not-interested` works too). `add` defaults to `Applied` and today's date. Use `Saved` for jobs the user is interested in but has not applied to yet.
+
+**Not interested.** When the user passes on a job (“not interested in the Comcast one”), run `not-interested <id>`, with `--reason` if they said why. Prefer this to `delete`: the job stays in the file, so the job-search skill won't add it again. The entry gets `previousStatus` (where it was) and `notInterestedReason`. `list` leaves these jobs out and reports how many in `notInterestedHidden`; pass `--status "Not interested"` to see them or `--all` for everything. `bring-back <id>` moves one back to its previous status.
 
 Each application can also hold:
 

@@ -441,13 +441,35 @@ export function normalizeLinkedIn(raw) {
 //   dateApplied when you applied (for an older Saved job, the day it was added)
 //   deadline    the last day to apply, if the posting gives one
 //   statusDate  when its status last changed
+// Jobs you don't want go to "Not interested" instead of being deleted, so
+// the job search still knows about them and never adds them again.
+// previousStatus remembers where the job was, so it can be restored, and
+// notInterestedReason is an optional note on why.
+export const NOT_INTERESTED = "Not interested";
+
+// Where a Not interested job goes back to.
+export function restoredStatus(app) {
+  return app.previousStatus || "Saved";
+}
+
 // Call this when a job's status changes: statusDate moves to today, and a
 // Saved job moving on (you applied) gets today as dateApplied, unless the
 // same change set dateApplied (pass dateAppliedSet when it set the same day).
+// Moving to Not interested remembers the old status; moving out clears it.
 export function withDateChanges(before, after, today, { dateAppliedSet = false } = {}) {
   if (!before || before.status === after.status) return after;
   const next = { ...after, statusDate: today };
+  if (after.status === NOT_INTERESTED) {
+    next.previousStatus = before.status;
+    next.notInterestedReason = after.notInterestedReason ?? "";
+  } else {
+    delete next.previousStatus;
+    delete next.notInterestedReason;
+  }
+  const wasSaved =
+    before.status === "Saved" || (before.status === NOT_INTERESTED && restoredStatus(before) === "Saved");
+  const applied = after.status !== "Saved" && after.status !== NOT_INTERESTED;
   const keepApplied = dateAppliedSet || after.dateApplied !== before.dateApplied;
-  if (before.status === "Saved" && !keepApplied) next.dateApplied = today;
+  if (wasSaved && applied && !keepApplied) next.dateApplied = today;
   return next;
 }

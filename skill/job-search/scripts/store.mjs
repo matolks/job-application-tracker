@@ -14,7 +14,8 @@ export const FORMAT = "job-application-tracker";
 // Version 2 added interviews, notes, source, a contact and the Interviewing
 // status. Version 1 files load as they are; the new fields start empty.
 export const CURRENT_VERSION = 2;
-export const STATUSES = ["Saved", "Applied", "Interviewing", "Accepted", "Rejected", "Ghosted"];
+// "Not interested" holds jobs you passed on; they stay so the job search skips them.
+export const STATUSES = ["Saved", "Applied", "Interviewing", "Accepted", "Rejected", "Ghosted", "Not interested"];
 
 const DATA_FILE_NAME = "applications.json";
 const LOCK_FILE_NAME = "applications.lock";
@@ -120,6 +121,18 @@ export function normalizeApplication(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const id = Number(value.id);
   const dateApplied = text(value.dateApplied) || todayIsoDate();
+  const status = VALID_STATUSES.has(value.status) ? value.status : "Saved";
+  // Only a Not interested job keeps where it came from and why.
+  const setAside =
+    status === "Not interested"
+      ? {
+          previousStatus:
+            VALID_STATUSES.has(value.previousStatus) && value.previousStatus !== "Not interested"
+              ? value.previousStatus
+              : "Saved",
+          notInterestedReason: text(value.notInterestedReason),
+        }
+      : {};
   return {
     id: Number.isFinite(id) ? id : Date.now(),
     dateApplied,
@@ -135,7 +148,8 @@ export function normalizeApplication(value) {
     website: normalizeWebsite(value.website),
     coverLetter: Boolean(value.coverLetter),
     reference: Boolean(value.reference),
-    status: VALID_STATUSES.has(value.status) ? value.status : "Saved",
+    status,
+    ...setAside,
     source: text(value.source),
     contact: normalizeContact(value.contact),
     notes: typeof value.notes === "string" ? value.notes.trim() : "",

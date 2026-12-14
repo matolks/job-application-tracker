@@ -10,6 +10,14 @@ export declare function normalizeSource(input: unknown): string;
 export declare const RELATIONSHIPS: string[];
 export declare function normalizeRelationship(input: unknown): string;
 export declare function normalizeLinkedIn(raw: unknown): string;
+export declare const NOT_INTERESTED: "Not interested";
+export declare function restoredStatus<T extends { previousStatus?: string }>(app: T): string;
 export declare function withDateChanges<
-  T extends { status: string; dateApplied: string; statusDate?: string },
+  T extends {
+    status: string;
+    dateApplied: string;
+    statusDate?: string;
+    previousStatus?: string;
+    notInterestedReason?: string;
+  },
 >(before: T | undefined | null, after: T, today: string, options?: { dateAppliedSet?: boolean }): T;

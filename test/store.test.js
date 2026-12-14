@@ -177,6 +177,54 @@ test("a status change in the app's save keeps a date set by hand", () => {
   assert.equal(withDateChanges(before, same, "2026-02-01"), same);
 });
 
+test("Not interested: set aside with a reason, hidden from list, brought back", () => {
+  const dir = tempDir();
+  const today = todayIsoDate();
+  const saved = run(dir, "add", "--company", "Acme", "--title", "Engineer", "--status", "Saved",
+    "--date", "2026-01-02").application;
+  const applied = run(dir, "add", "--company", "Beta", "--title", "Engineer", "--date", "2026-01-03").application;
+  const id = String(saved.id);
+
+  const passed = run(dir, "not-interested", id, "--reason", "Too senior").application;
+  assert.equal(passed.status, "Not interested");
+  assert.equal(passed.previousStatus, "Saved");
+  assert.equal(passed.notInterestedReason, "Too senior");
+  assert.equal(passed.dateApplied, "2026-01-02");
+  assert.equal(passed.statusDate, today);
+
+  const list = run(dir, "list");
+  assert.deepEqual(list.applications.map((a) => a.companyName), ["Beta"]);
+  assert.equal(list.notInterestedHidden, 1);
+  assert.equal(run(dir, "list", "--status", "not-interested").total, 1);
+  assert.equal(run(dir, "list", "--all").total, 2);
+  assert.equal(run(dir, "stats").byStatus["Not interested"], 1);
+  assert.equal(run(dir, "update", String(applied.id), "--reason", "x").error.code, "INVALID_ARGUMENT");
+  assert.equal(run(dir, "update", id, "--reason", "Wrong city").application.notInterestedReason, "Wrong city");
+
+  const back = run(dir, "bring-back", id).application;
+  assert.equal(back.status, "Saved");
+  assert.equal(back.previousStatus, undefined);
+  assert.equal(back.notInterestedReason, undefined);
+  assert.equal(back.dateApplied, "2026-01-02");
+  assert.equal(run(dir, "bring-back", id).error.code, "INVALID_ARGUMENT");
+
+  const fromApplied = run(dir, "update", String(applied.id), "--status", "Not Interested").application;
+  assert.equal(fromApplied.previousStatus, "Applied");
+  assert.equal(run(dir, "bring-back", String(applied.id)).application.status, "Applied");
+});
+
+test("a Not interested entry without previousStatus goes back to Saved", () => {
+  const app = normalizeApplication({ id: 1, dateApplied: "2026-01-02", companyName: "Acme", status: "Not interested" });
+  assert.equal(app.previousStatus, "Saved");
+  assert.equal(app.notInterestedReason, "");
+  const plain = normalizeApplication({ id: 2, dateApplied: "2026-01-02", companyName: "Acme", status: "Applied", previousStatus: "Saved" });
+  assert.equal(plain.previousStatus, undefined);
+  // Leaving Not interested from a Saved job and applying sets the applied date.
+  const moved = withDateChanges(app, { ...app, status: "Applied" }, "2026-02-01");
+  assert.equal(moved.dateApplied, "2026-02-01");
+  assert.equal(moved.previousStatus, undefined);
+});
+
 test("CLI treats the same job link as a duplicate even with a different title", () => {
   const dir = tempDir();
   run(dir, "add", "--company", "Acme", "--title", "Engineer", "--link", "https://www.acme.com/jobs/7/");

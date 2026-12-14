@@ -22,7 +22,7 @@ Two parts that share one file of applications, so a change in one shows up in th
 | **Skill** | Your AI assistant (such as [Claude Code](https://claude.com/claude-code)) logs and updates applications when you mention them. | Node.js 18+ |
 | **Desktop app** | A window to browse, search, add and edit applications yourself. | Node.js 22.12+ |
 
-Each application has a status: **Saved**, **Applied**, **Accepted**, **Rejected** or **Ghosted**.
+Each application has a status: **Saved**, **Applied**, **Interviewing**, **Accepted**, **Rejected**, **Ghosted** or **Not interested**. Not interested is for jobs you passed on: they stay out of the main list, you can bring one back, and the job search never adds them again.
 
 ## Quick start
 
