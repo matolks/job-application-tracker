@@ -384,3 +384,54 @@ export function normalizeSource(input) {
   const known = SOURCES.find((s) => s.toLowerCase() === key);
   return known ?? SOURCE_ALIASES[key] ?? text;
 }
+
+// How the user knows someone in their networking list. Anything else is
+// kept as typed, like sources.
+export const RELATIONSHIPS = [
+  "Referral",
+  "Recruiter",
+  "Hiring manager",
+  "Interviewer",
+  "Alum",
+  "Classmate",
+  "Professor",
+  "Coworker",
+  "Mentor",
+  "Friend",
+  "Family",
+  "Other",
+];
+
+const RELATIONSHIP_ALIASES = {
+  referrer: "Referral",
+  "referred me": "Referral",
+  "talent acquisition": "Recruiter",
+  "hiring mgr": "Hiring manager",
+  manager: "Hiring manager",
+  alumni: "Alum",
+  alumnus: "Alum",
+  alumna: "Alum",
+  "former coworker": "Coworker",
+  colleague: "Coworker",
+  teacher: "Professor",
+};
+
+export function normalizeRelationship(input) {
+  const text = typeof input === "string" ? input.trim().replace(/\s+/g, " ") : "";
+  if (!text) return "";
+  const key = text.toLowerCase();
+  const known = RELATIONSHIPS.find((r) => r.toLowerCase() === key);
+  return known ?? RELATIONSHIP_ALIASES[key] ?? text;
+}
+
+// "linkedin.com/in/jo", "https://www.linkedin.com/in/jo/" and plain "jo" all
+// become a full profile link. Anything else that looks like a link is kept.
+export function normalizeLinkedIn(raw) {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) return "";
+  if (/linkedin\.com/i.test(value)) {
+    return (/^https?:\/\//i.test(value) ? value : `https://${value}`).replace(/\/+$/, "");
+  }
+  if (/^[\w-]{2,100}$/.test(value)) return `https://www.linkedin.com/in/${value}`;
+  return value;
+}

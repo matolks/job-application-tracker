@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createStore, legacySqlitePaths } from "../core/store.js";
+import { createContactStore } from "../core/contacts.js";
 import { SearchFilesError, applyProfileForm, blankProfile, createSearchFiles, profileForm } from "../core/search-files.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -24,7 +25,9 @@ const ICON_PATH = path.join(__dirname, "../build/icon.png");
 let mainWindow = null;
 const store = createStore();
 const searchFiles = createSearchFiles({ dataDir: store.dataDir });
+const contactStore = createContactStore({ dataDir: store.dataDir });
 let lastOwnRevision = null;
+let lastOwnContactsRevision = null;
 let dataWatcher = null;
 
 function toRendererState(state) {
@@ -66,7 +69,24 @@ function watchDataFile() {
   fs.mkdirSync(store.dataDir, { recursive: true });
   let timer = null;
   let profileTimer = null;
+  let contactsTimer = null;
   dataWatcher = fs.watch(store.dataDir, (eventType, fileName) => {
+    // The skill changed the contacts: the Networking screen shows them.
+    if (fileName === path.basename(contactStore.contactsFile)) {
+      clearTimeout(contactsTimer);
+      contactsTimer = setTimeout(() => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        let state;
+        try {
+          state = contactStore.read();
+        } catch {
+          return;
+        }
+        if (state.revision === lastOwnContactsRevision) return;
+        mainWindow.webContents.send("contacts:changed", toRendererContacts(state));
+      }, 150);
+      return;
+    }
     // The skill changed the search profile: Settings reloads it if it has
     // no unsaved edits.
     if (fileName === path.basename(searchFiles.profileFile)) {
@@ -327,6 +347,51 @@ ipcMain.handle("search:restore-previous-profile", (event) => {
     const restored = searchFiles.restorePreviousProfile();
     return { restored: Boolean(restored), profile: searchProfileForRenderer() };
   });
+});
+
+// Networking contacts, shared with the tracker skill. See core/contacts.js.
+
+function toRendererContacts(state) {
+  return { revision: state.revision, contacts: state.contacts };
+}
+
+ipcMain.handle("contacts:load", (event) => {
+  assertTrustedSender(event);
+  try {
+    return { state: toRendererContacts(contactStore.read()) };
+  } catch (error) {
+    if (error.code !== "CORRUPT") throw error;
+    const restored = contactStore.restoreLatestBackup();
+    if (restored) {
+      lastOwnContactsRevision = restored.state.revision;
+      return {
+        state: toRendererContacts(restored.state),
+        warning: "The contacts file could not be read, so the latest backup was restored.",
+      };
+    }
+    const movedTo = contactStore.quarantineCorrupt();
+    return {
+      state: toRendererContacts(contactStore.read()),
+      warning: `The contacts file could not be read and was moved to ${movedTo}.`,
+    };
+  }
+});
+
+ipcMain.handle("contacts:save", (event, state) => {
+  assertTrustedSender(event);
+  if (!state || typeof state !== "object" || !Array.isArray(state.contacts)) {
+    throw new TypeError("Invalid contacts.");
+  }
+  try {
+    const saved = contactStore.write(state.contacts, {
+      expectedRevision: Number.isInteger(state.revision) ? state.revision : undefined,
+    });
+    lastOwnContactsRevision = saved.revision;
+    return { ok: true, state: toRendererContacts(saved) };
+  } catch (error) {
+    if (error.code !== "CONFLICT") throw error;
+    return { ok: false, conflict: true, state: toRendererContacts(error.details.state) };
+  }
 });
 
 ipcMain.handle("app-state:open-external", async (event, url) => {

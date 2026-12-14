@@ -92,3 +92,29 @@ export type SearchProfileState = {
 };
 
 export type SearchCallResult<T> = ({ ok: true } & T) | { ok: false; code: string; message: string };
+
+// Someone in your job search network. Saved in contacts.json, shared with
+// the tracker skill. See core/contacts.js.
+export type Person = {
+  id: number;
+  name: string;
+  company: string;
+  title: string;
+  // Like "Referral", "Recruiter" or "Alum".
+  relationship: string;
+  email: string;
+  phone: string;
+  linkedin: string;
+  howMet: string;
+  // YYYY-MM-DD, or "".
+  lastContacted: string;
+  nextFollowUp: string;
+  // Applications this person is connected to, like the one they referred.
+  applicationIds: number[];
+  notes: string;
+};
+
+export type ContactsState = {
+  revision: number;
+  contacts: Person[];
+};

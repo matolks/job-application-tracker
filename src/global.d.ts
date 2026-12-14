@@ -1,4 +1,5 @@
 import type {
+  ContactsState,
   PersistedAppState,
   SearchCallResult,
   SearchProfileForm,
@@ -44,6 +45,13 @@ declare global {
           SearchCallResult<{ restored: boolean; profile: SearchProfileState }>
         >;
         onProfileChange: (callback: () => void) => () => void;
+      };
+      contacts: {
+        load: () => Promise<{ state: ContactsState; warning?: string }>;
+        save: (
+          state: ContactsState,
+        ) => Promise<{ ok: true; state: ContactsState } | { ok: false; conflict: true; state: ContactsState }>;
+        onExternalChange: (callback: (state: ContactsState) => void) => () => void;
       };
       onExternalChange: (callback: (state: PersistedAppState) => void) => () => void;
     };

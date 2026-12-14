@@ -1429,3 +1429,77 @@ button {
   gap: 8px;
   margin-top: 6px;
 }
+
+/* Networking screen: name | company | relationship | reach | last talked | follow up | actions */
+.contacts-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1.1fr 0.8fr 150px 110px 110px 150px;
+  align-items: center;
+  gap: 14px;
+  padding: 0 20px;
+}
+
+.contacts-panel {
+  padding-top: 4px;
+}
+
+.person-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.person-cell .row-subtext {
+  color: var(--text-muted);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reach-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.contacts-grid .date-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.form-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.field-group select {
+  width: 100%;
+}
+
+.view-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.icon-button.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.linked-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
