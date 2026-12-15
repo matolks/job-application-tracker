@@ -336,3 +336,73 @@ test("CLI source, contact, notes and interviews", () => {
 test("skill copy of the store matches core", () => {
   execFileSync(process.execPath, [path.join(root, "scripts", "build-skill.mjs"), "--check"]);
 });
+
+test("import adds new jobs and contacts from a batch file, once", () => {
+  const dir = tempDir();
+  const home = tempDir();
+  const downloads = path.join(home, "Downloads");
+  fs.mkdirSync(downloads);
+  const existing = run(dir, "add", "--company", "Acme", "--title", "Engineer", "--status", "Rejected",
+    "--link", "https://acme.com/jobs/1").application;
+  const batch = {
+    date: "2026-12-15",
+    instructions_for_mac: "ignored",
+    applications: [
+      { company: "Acme", title: "Different title", link: "https://www.acme.com/jobs/1/", status: "Saved" },
+      { company: "acme", title: "engineer", status: "Saved" },
+      { company: "Beta", title: "Software Engineer I", location: "NYC", link: "https://beta.com/j/2",
+        datePosted: "2026-12-10", coverLetter: "", status: "Saved", source: "Wellfound", notes: "0-2 years" },
+      { companyName: "Gamma", jobTitle: "Developer", contact: "Ryan Maher", status: "Saved" },
+      { company: "Beta", title: "Software Engineer I" },
+      { title: "No company" },
+    ],
+    contacts: [{ name: "Ryan Maher", company: "Gamma", followUp: "2026-12-16", linkApplications: ["Gamma"] }],
+    linkFixes: [],
+  };
+  fs.writeFileSync(path.join(downloads, "2026-12-14.json"), "{}");
+  const file = path.join(downloads, "2026-12-15 (1).json");
+  fs.writeFileSync(file, JSON.stringify(batch));
+  fs.utimesSync(path.join(downloads, "2026-12-14.json"), new Date(2026, 0, 1), new Date(2026, 0, 1));
+
+  const importNewest = (...args) =>
+    JSON.parse(execFileSync(process.execPath, [cli, "import", ...args], {
+      env: { ...process.env, JOB_TRACKER_DIR: dir, HOME: home, USERPROFILE: home },
+      encoding: "utf8",
+    }));
+
+  const dry = importNewest("--dry-run");
+  assert.equal(dry.file, file);
+  assert.equal(dry.added.length, 2);
+  assert.equal(run(dir, "list").total, 1);
+
+  const result = importNewest();
+  assert.deepEqual(result.added.map((a) => a.company), ["Beta", "Gamma"]);
+  assert.deepEqual(result.skipped.map((s) => s.reason), [
+    "already tracked (same link)",
+    "already tracked (same company and title)",
+    "listed twice in the file",
+  ]);
+  assert.equal(result.invalid.length, 1);
+  assert.deepEqual(result.notImported, ["linkFixes"]);
+  assert.equal(result.totals.applications, 3);
+  assert.equal(result.totals.Saved, 2);
+  assert.equal(result.contactsAdded[0].name, "Ryan Maher");
+
+  const beta = run(dir, "list", "--search", "Beta").applications[0];
+  assert.equal(beta.location, "New York, NY");
+  assert.equal(beta.datePosted, "2026-12-10");
+  assert.equal(beta.dateAdded, todayIsoDate());
+  assert.equal(beta.coverLetter, false);
+  assert.equal(run(dir, "get", String(existing.id)).application.status, "Rejected");
+  const gamma = run(dir, "list", "--search", "Gamma").applications[0];
+  assert.equal(gamma.contact.name, "Ryan Maher");
+  const ryan = run(dir, "contact", "list").contacts[0];
+  assert.equal(ryan.nextFollowUp, "2026-12-16");
+  assert.deepEqual(ryan.applicationIds, [gamma.id]);
+  assert.ok(fs.readdirSync(path.join(dir, "backups")).length > 0);
+
+  const again = importNewest(file);
+  assert.equal(again.added.length, 0);
+  assert.equal(again.contactsSkipped.length, 1);
+  assert.equal(run(dir, "import", path.join(home, "missing.json")).error.code, "NOT_FOUND");
+});

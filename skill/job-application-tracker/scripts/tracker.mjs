@@ -4,6 +4,8 @@
 // result. If something goes wrong, the result has "ok": false and the
 // process exits with code 1.
 
+import fs from "node:fs";
+import path from "node:path";
 import { parseArgs } from "node:util";
 import {
   STATUSES,
@@ -34,6 +36,7 @@ import {
   nextContactId,
   normalizeLinkedIn,
 } from "./contacts.mjs";
+import { newestDailyFile, planImport } from "./import-file.mjs";
 
 const HELP = `Usage: node tracker.mjs <command> [options]
 
@@ -61,6 +64,9 @@ Commands
   locations [--search TEXT]          Known locations, in the form to use
   sources                            Sources to pick from, plus ones already used
   delete    <id>
+  import    [FILE] [--dry-run]       Add the new jobs (and contacts) from a batch file in one
+                                     step. With no FILE, uses the newest dated .json in ~/Downloads.
+                                     Skips anything already tracked and changes nothing existing.
   stats     [--stale-days N]
   ghost     --days N [--dry-run]     Move Applied entries older than N days to Ghosted
   backup    --out FILE               Export a backup file
@@ -730,6 +736,63 @@ const commands = {
       );
     }
     return { ok: true, deleted: removed };
+  },
+
+  import(store, values, positionals) {
+    const file = positionals[0] ? path.resolve(positionals[0]) : newestDailyFile();
+    if (!file) fail("NOT_FOUND", "No file given, and no dated .json file (like 2026-12-15.json) in ~/Downloads.");
+    let parsed;
+    try {
+      parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch (error) {
+      fail(error.code === "ENOENT" ? "NOT_FOUND" : "INVALID_FILE", `Could not read ${file}: ${error.message}`);
+    }
+    const today = todayIsoDate();
+    const contacts = createContactStore({ dataDir: store.dataDir });
+    let plan = planImport(parsed, store.read().applications, contacts.exists() ? contacts.read().contacts : [], today);
+    if (!plan.addedApps.length && !plan.addedPeople.length && !plan.invalidJobs.length && !plan.skippedJobs.length && !plan.skippedPeople.length) {
+      fail(
+        "INVALID_FILE",
+        `${path.basename(file)} has no jobs or contacts to import.` +
+          (plan.ignored.length ? ` It only has: ${plan.ignored.join(", ")}.` : ""),
+      );
+    }
+    if (!values["dry-run"]) {
+      // Plan again inside each save, so nothing that changed meanwhile is lost.
+      if (plan.addedApps.length) {
+        store.update((apps) => {
+          plan = planImport(parsed, apps, [], today);
+          return [...plan.addedApps, ...apps];
+        });
+      }
+      const apps = store.read().applications;
+      const people = planImport(parsed, apps, contacts.exists() ? contacts.read().contacts : [], today);
+      if (people.addedPeople.length) {
+        contacts.update((current) => {
+          const latest = planImport(parsed, apps, current, today);
+          plan = { ...plan, addedPeople: latest.addedPeople, skippedPeople: latest.skippedPeople };
+          return [...current, ...latest.addedPeople];
+        });
+      } else {
+        plan = { ...plan, addedPeople: [], skippedPeople: people.skippedPeople };
+      }
+    }
+    const apps = values["dry-run"] ? [...plan.addedApps, ...store.read().applications] : store.read().applications;
+    const byStatus = Object.fromEntries(STATUSES.map((s) => [s, apps.filter((a) => a.status === s).length]));
+    const short = (a) => ({ id: a.id, company: a.companyName, title: a.jobTitle, location: a.location, status: a.status });
+    return {
+      ok: true,
+      file,
+      dryRun: Boolean(values["dry-run"]),
+      added: plan.addedApps.map(short),
+      skipped: plan.skippedJobs,
+      ...(plan.invalidJobs.length ? { invalid: plan.invalidJobs } : {}),
+      ...(plan.addedPeople.length || plan.skippedPeople.length
+        ? { contactsAdded: plan.addedPeople.map((p) => ({ id: p.id, name: p.name, company: p.company })), contactsSkipped: plan.skippedPeople }
+        : {}),
+      ...(plan.ignored.length ? { notImported: plan.ignored } : {}),
+      totals: { applications: apps.length, ...byStatus },
+    };
   },
 
   "not-interested"(store, values, positionals) {

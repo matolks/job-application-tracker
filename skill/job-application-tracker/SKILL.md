@@ -28,6 +28,7 @@ node scripts/tracker.mjs <command> [options]
 | Change or remove an interview | `interview update <id> <interview-id> --thank-you-sent` (today) or `--date ...`, `interview delete <id> <interview-id>` |
 | Thank-yous still owed | `thank-yous` |
 | Not interested | `not-interested <id> [--reason "Too senior"]`, and `bring-back <id>` to undo |
+| Import a batch file | `import [FILE] [--dry-run]` (no FILE: the newest dated `.json` in `~/Downloads`, like `2026-12-15.json` or `2026-12-15 (1).json`) |
 | Remove | `delete <id>` |
 | Job titles to reuse | `titles [--search "engineer"]` |
 | Standard spelling of a place | `locations --search "sf"` |
@@ -89,6 +90,10 @@ The networking list keeps the people in the user's job search, separate from the
 - **Conversations.** When the user says they talked to, met or heard from someone, run `contact log` with a one-line note in your own words. It sets the last-contacted date (never moving it back) and adds a dated line to the notes. A follow-up date on or before that day is cleared, unless `--follow-up` sets a new one. Ask whether they want a follow-up date only if they mention a next step.
 - **Follow-ups.** When the user asks what's on their plate, or how their search is going, run `follow-ups` (or read `followUpsDue` in `stats`) and mention anyone due, with the date. Offer to draft a note; never send it yourself.
 - **What not to store:** no passwords, codes or anything sensitive about the person, such as health or money. Keep notes to what helps the job search.
+
+## Importing a batch file
+
+`import` adds a whole file of jobs in one step: a list of jobs, or an object with them under `applications`, `addApplications`, `addJobs` or `jobs`. Rows can use `company`/`title` or `companyName`/`jobTitle`. New jobs come in with their file status (Saved when none), `dateAdded` set to today, and a backup made first. A job whose link, or company and title, is already tracked is skipped and never changed. People under `contacts` (or a list of rows with a `name`) are added the same way, linked to jobs named in `linkApplications`. Anything else in the file, like link fixes, is listed under `notImported` for you to handle by hand. Report the `added`, `skipped` and `totals` counts.
 
 ## Saving jobs from a search
 

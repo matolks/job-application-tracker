@@ -22,7 +22,8 @@
     "dist:win": "npm run build && electron-builder --win --x64",
     "build:skill": "node scripts/build-skill.mjs",
     "check:skill": "node scripts/build-skill.mjs --check",
-    "test": "node --test"
+    "test": "node --test",
+    "import-daily": "node skill/job-application-tracker/scripts/tracker.mjs import"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.1",
